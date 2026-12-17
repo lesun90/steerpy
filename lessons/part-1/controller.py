@@ -14,34 +14,39 @@ LOOKAHEAD = 4
 DT = 1 / 60  # seconds per step
 
 # what the driver remembers
-too_slow_sum = 0.0
-last_left = 0.0
+# the pile of "too slow" (for I)
+speed_error_sum = 0.0
+# the error one step ago (for D)
+last_lateral_error = 0.0
 
 
-def pedal(car, target_speed):
-    global too_slow_sum
-    too_slow = target_speed - car.speed
-    too_slow_sum += too_slow * DT
+def speed_pid(car, target_speed):
+    global speed_error_sum
+    # how much too slow
+    speed_error = target_speed - car.speed
+    speed_error_sum += speed_error * DT
 
-    p = KP_SPEED * too_slow
-    i = KI_SPEED * too_slow_sum
+    p = KP_SPEED * speed_error
+    i = KI_SPEED * speed_error_sum
     return p + i
 
 
-def wheel(car, x, y):
-    global last_left
-    left = how_far_left(car, x, y)
-    change = (left - last_left) / DT
-    last_left = left
+def steering_pid(car, x, y):
+    global last_lateral_error
+    error = lateral_error(car, x, y)
+    # how fast the error changes
+    error_rate = (error - last_lateral_error) / DT
+    last_lateral_error = error
 
-    p = KP_STEER * left
-    d = KD_STEER * change
+    p = KP_STEER * error
+    d = KD_STEER * error_rate
     # a minus turns the wheel left
     return -(p + d)
 
 
-def how_far_left(car, x, y):
-    # meters to the left of the car,
+def lateral_error(car, x, y):
+    # how far the dot is to the left
+    # of the car, in meters;
     # below 0: to the right
     dx = x - car.x
     dy = y - car.y
@@ -59,4 +64,5 @@ def controller(car, trajectory):
     # show which dot we aim at
     drawLine([(car.x, car.y), (x, y)], 0.2, "orange")
 
-    return [pedal(car, target_speed), wheel(car, x, y)]
+    return [speed_pid(car, target_speed),
+            steering_pid(car, x, y)]

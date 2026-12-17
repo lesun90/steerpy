@@ -39,12 +39,13 @@ async function loadCodeMirror() {
   return false;
 }
 
-export async function initEditors() {
+/** onChange is called whenever the code in an editor changes. */
+export async function initEditors(onChange) {
   document.querySelectorAll('.tab').forEach(tab => {
     tab.addEventListener('click', () => showPane(tab.dataset.pane));
   });
   for (const { editor, name } of READER_FILES) {
-    $(editor).addEventListener('input', () => numberLines(name));
+    $(editor).addEventListener('input', () => { numberLines(name); onChange(); });
   }
 
   if (!await loadCodeMirror()) {
@@ -65,6 +66,7 @@ export async function initEditors() {
       readOnly: $(editor).disabled ? 'nocursor' : false,
     });
     mirrors[name].getWrapperElement().classList.toggle('cm-disabled', $(editor).disabled);
+    mirrors[name].on('change', onChange);
   }
   document.body.classList.add('cm-enabled');
   window.addEventListener('resize', refresh);
@@ -93,10 +95,12 @@ export function allCode() {
   return Object.fromEntries(READER_FILES.map(({ name }) => [name, getCode(name)]));
 }
 
+/** Call once the editors hold the code to start with. */
 export function enableEditors() {
   for (const { name, editor } of READER_FILES) {
     $(editor).disabled = false;
     mirrors[name]?.setOption('readOnly', false);
+    mirrors[name]?.clearHistory();      // undo must stop at this code, not at an empty file
     mirrors[name]?.getWrapperElement().classList.remove('cm-disabled');
   }
 }

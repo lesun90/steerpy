@@ -24,8 +24,8 @@ const server = http.createServer((request, response) => {
 class Reader {
   constructor(page, url) { this.page = page; this.url = url; this.problems = []; }
 
-  async open() {
-    await this.page.goto(this.url);
+  async open(query = '') {
+    await this.page.goto(this.url + query);
     await this.until(() => document.getElementById('loadOverlay').style.display === 'none' && window.steerpy.player.state, 60000);
   }
   until(condition, timeout = 10000, ...args) { return this.page.waitForFunction(condition, { timeout, polling: 50 }, ...args); }
@@ -220,6 +220,71 @@ const flows = {
     fs.rmSync(path.dirname(file), { recursive: true });
     await reader.click('btnExportController');
     await reader.until(() => /Exported controller_\d{8}_\d{6}\.py/.test(document.getElementById('console').textContent));
+  },
+
+  async lessons(reader) {
+    const { page } = reader;
+    const lessonState = () => reader.text('lessonState');
+    const keys = () => page.evaluate(() => Object.keys(localStorage).sort());
+    const atTwoSeconds = async () => {
+      await reader.until(() => window.steerpy.player.history.length > 120, 20000);
+      return page.evaluate(() => window.steerpy.player.history[119]);
+    };
+
+    // the sandbox has the reader's own code
+    await reader.open();
+    await reader.write({ 'controller.py': controller('return [0.9, 0]  # mine') });
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true })));
+    await reader.until(() => localStorage.getItem('steerpy.v3.controller.py')?.includes('# mine'));
+    const sandboxKeys = await keys();
+
+    await reader.open('?lesson=part-1');
+    assert.match(await reader.text('lessonTitle'), /^Part 1/);
+    assert.match(await page.$eval('#lessonPost', link => link.href), /\/part-1-pid/);
+    assert.equal(await lessonState(), 'Same as the post');
+    const first = await atTwoSeconds();
+
+    // change one constant, see it work, and find it again after a reload
+    await page.evaluate(() => {
+      const { editor } = window.steerpy;
+      editor.setCode('controller.py', editor.getCode('controller.py').replace('KP_SPEED = 0.30', 'KP_SPEED = 0.02'));
+    });
+    assert.equal(await lessonState(), 'Changed by you');
+    await reader.set('friction', 0.5);
+    await reader.click('btnRunController');
+    await reader.until(() => /applied/.test(document.getElementById('console').textContent));
+    assert.deepEqual(await keys(), ['steerpy.lesson.part-1.controller.py', ...sandboxKeys], 'only the changed file is saved');
+    await reader.open('?lesson=part-1');
+    assert.equal(await lessonState(), 'Changed by you');
+    assert.notDeepEqual(await atTwoSeconds(), first);
+
+    await reader.click('btnLessonReset');
+    await reader.until(() => /Back to the code from the post/.test(document.getElementById('console').textContent));
+    assert.equal(await lessonState(), 'Same as the post');
+    assert.deepEqual(await keys(), sandboxKeys);
+    assert.equal((await reader.player()).settings.friction, 0.16);
+    assert.equal(await reader.text('frictionVal'), '0.16');
+    assert.deepEqual(await atTwoSeconds(), first, 'the lesson repeats exactly');
+
+    // reset also recovers from an endless loop
+    await reader.write({ 'controller.py': controller('while True: pass') });
+    await reader.click('btnRunController');
+    await reader.until(() => !window.steerpy.player.started, 8000);
+    await reader.click('btnLessonReset');
+    await reader.until(() => window.steerpy.player.started && window.steerpy.player.state.speed > 1, 30000);
+
+    for (const id of ['part-0', 'part-2']) {
+      await reader.open(`?lesson=${id}`);
+      await reader.until(() => window.steerpy.player.state.speed > 3, 20000);
+      assert.equal(await lessonState(), 'Same as the post');
+    }
+
+    // an unknown lesson opens the sandbox and says so
+    for (const id of ['part-99', '../src']) {
+      await reader.open(`?lesson=${id}`);
+      assert((await reader.text('lessonTitle')).includes(`no lesson named “${id}”`));
+      assert((await page.evaluate(() => window.steerpy.editor.getCode('controller.py'))).includes('# mine'));
+    }
   },
 
   async packages(reader) {

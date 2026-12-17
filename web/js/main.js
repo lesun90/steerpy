@@ -10,12 +10,14 @@ import { TIME_LIMIT_MS } from './sim-client.js';
 import { initView, view } from './view.js';
 import { drawScene } from './render.js';
 import { initHud, updateHud } from './hud.js';
-import { initSettings, showLimits, carConfigSource } from './settings.js';
+import { initSettings, showSettings, carConfigSource } from './settings.js';
+import { requestedLesson, loadLesson, showLesson, showMissingLesson, showLessonState } from './lesson.js';
 import { exportFile, importFile } from './transfer.js';
 
 const player = new Player({ change: showPlayer, error: showError, stopped: showStopped });
 const models = {};               // source of every car model, edited one at a time
-let defaults = {};               // SteerPy's own files
+let defaults = {};               // the code that Reset brings back
+let lesson = null;               // null in the sandbox
 let selectedModel = 'kinematic';
 let ready = false;               // the editors hold the reader's code
 const keys = { ArrowUp: 0, ArrowDown: 0, ArrowLeft: 0, ArrowRight: 0 };
@@ -31,6 +33,7 @@ function readEditors() {
 /** Apply a file and whatever belongs with it. Returns true when it worked. */
 async function run(file = editor.activeFile()) {
   editor.clearErrors();
+  if (lesson) save();
   if (!await player.apply(file.kind, readEditors(), selectedModel)) return false;
   if (file.kind === 'code') {
     // Run means "let my code drive now"
@@ -49,9 +52,18 @@ async function restart() {
   button.disabled = false;
 }
 
+/** The files and car models that differ from what Reset brings back. */
+function changedCode() {
+  const changed = (now, original) => Object.fromEntries(Object.entries(now).filter(([name, text]) => text !== original[name]));
+  const { 'car_models.py': _, ...files } = readEditors();
+  return { files: changed(files, defaults.files), models: changed(models, defaults.models) };
+}
+
 function save() {
   try {
-    storage.save(readEditors(), models);
+    // an unchanged file is not saved in a lesson, so it follows later corrections to the post
+    if (lesson) storage.save(changedCode(), lesson.id);
+    else storage.save({ files: readEditors(), models }, null);
   } catch (error) {
     log('err', 'Save failed: ' + error.message);
   }
@@ -62,6 +74,22 @@ async function reset(file) {
   else if (file.kind === 'model') editor.setCode(file.name, defaults.models[selectedModel]);
   else editor.setCode(file.name, defaults.files[file.name]);
   if (await run(file)) log('info', file.name + (file.kind === 'car_config' ? ' filled in from the settings' : ' reset to the default'));
+}
+
+function showCode({ files, models: sources }) {
+  Object.assign(models, sources);
+  for (const [name, text] of Object.entries(files)) editor.setCode(name, text);
+  editor.setCode('car_models.py', models[selectedModel]);
+}
+
+async function resetLesson() {
+  storage.clear(lesson.id);
+  editor.clearErrors();
+  if (player.manual) setManual(false);
+  selectedModel = lesson.model;
+  showModel();
+  showCode(defaults);
+  if (await player.startFresh(readEditors(), selectedModel)) log('ok', '✓ Back to the code from the post');
 }
 
 function openFile(file) {
@@ -119,11 +147,11 @@ function togglePause() {
 // ---- showing things
 
 function showPlayer() {
-  const { paused, limits } = player;
+  const { paused } = player;
   $('btnPause').textContent = paused ? '▶ Resume' : '⏸ Pause';
   $('btnPauseFloat').innerHTML = paused ? '▶ <span>Resume</span>' : '⏸ <span>Pause</span>';
   for (const id of ['btnPause', 'btnPauseFloat']) $(id).setAttribute('aria-pressed', paused);
-  showLimits(limits);
+  showSettings(player);
 }
 
 function showError(error) {
@@ -138,6 +166,12 @@ function showStopped(reason) {
         + 'Look for a loop that never ends, then press Run.'
       : `Python stopped: ${reason}. Reload the page.`,
   });
+}
+
+function codeChanged() {
+  if (!lesson || !ready) return;
+  const { files, models: changedModels } = changedCode();
+  showLessonState(Object.keys(files).length + Object.keys(changedModels).length > 0);
 }
 
 function showModel() {
@@ -181,6 +215,7 @@ function initButtons() {
   for (const id of ['btnPause', 'btnPauseFloat']) $(id).addEventListener('click', togglePause);
   for (const id of ['btnStep', 'btnStepFloat']) $(id).addEventListener('click', () => player.stepOnce());
   $('btnRestartScenario').addEventListener('click', restart);
+  $('btnLessonReset').addEventListener('click', resetLesson);
   $('btnControlMode').addEventListener('click', () => setManual(!player.manual));
   $('btnGenerateRandomWorld').addEventListener('click', generateWorld);
   document.querySelectorAll('[data-worldtab]').forEach(chip => {
@@ -256,19 +291,29 @@ async function start() {
 
   try {
     $('loadTxt').textContent = 'Loading Python…';
-    const sources = await loadPythonFiles();
+    const lessonId = requestedLesson();
+    const [sources, found] = await Promise.all([loadPythonFiles(), lessonId && loadLesson(lessonId)]);
     defaults = {
       files: Object.fromEntries(READER_FILES.filter(file => file.source).map(({ name, source }) => [name, sources[source]])),
       models: Object.fromEntries(CAR_MODELS.map(name => [name, sources[`car_models/${name}.py`]])),
     };
-    const [python] = await Promise.all([player.boot(sources), editor.initEditors()]);
+    if (found) {
+      lesson = found;
+      selectedModel = lesson.model;
+      Object.assign(defaults.files, lesson.files);
+      showLesson(lesson);
+      showModel();
+      view.setFollow(true);
+      editor.showPane('paneController');
+    } else if (lessonId) {
+      showMissingLesson(lessonId);
+    }
+    const [python] = await Promise.all([player.boot(sources), editor.initEditors(codeChanged)]);
 
-    const saved = storage.load();
-    Object.assign(models, defaults.models, saved.models);
-    for (const [name, text] of Object.entries({ ...defaults.files, ...saved.files })) editor.setCode(name, text);
-    editor.setCode('car_models.py', models[selectedModel]);
-
+    const saved = storage.load(lesson?.id);
+    showCode({ files: { ...defaults.files, ...saved.files }, models: { ...defaults.models, ...saved.models } });
     ready = true;
+    codeChanged();
     editor.enableEditors();
     document.querySelectorAll('button:disabled').forEach(button => { button.disabled = false; });
     $('loadOverlay').style.display = 'none';

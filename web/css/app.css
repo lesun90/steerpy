@@ -426,3 +426,15 @@ a:hover{text-decoration:underline}
 .error-line{background:rgba(255,80,80,.16) !important}
 
 .status-item[hidden]{display:none}
+
+/* ── Lesson ── */
+.lesson-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;flex-shrink:0;
+  padding:8px 20px;border-bottom:1px solid var(--border);background:var(--panel);
+  font-size:12px;line-height:1.5;
+}
+.lesson-bar[hidden]{display:none}
+.lesson-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-left:auto}
+.lesson-actions[hidden]{display:none}
+.lesson-state{color:var(--muted)}
+.lesson-state.modified{color:var(--yellow)}

@@ -7,6 +7,7 @@ const MAX_STEPS = 10;          // per request
 const MAX_BEHIND_S = 0.1;      // when Python cannot keep up, run slower instead of catching up
 const TRAIL_STEPS = 130;
 const HISTORY_S = 120;
+const SETTINGS = { accel_force: 12, friction: 0.16, lidar_beams: 72, lidar_range: 22 };
 
 export class Player {
   /** on: {change(), error({file, line, message}), stopped(reason)} */
@@ -19,7 +20,7 @@ export class Player {
     this.manual = null;          // [accel, steer] while the reader drives
     this.timeScale = 1;
     this.lidarOn = false;
-    this.settings = { accel_force: 12, friction: 0.16, lidar_beams: 72, lidar_range: 22 };
+    this.settings = { ...SETTINGS };
 
     this.state = null;           // the latest snapshot from Python
     this.world = null;
@@ -42,20 +43,19 @@ export class Player {
     return python;
   }
 
-  /** Build the simulation from scratch: on page load, or after Python was stopped. */
-  async start(files, model) {
-    const settings = { ...this.settings, limits: this.limits ?? {} };
-    const reply = await this._ask('start', { files, model, settings });
+  /**
+   * Build the simulation from scratch: on page load, or after Python was stopped.
+   * limits: those set in the settings drawer, or {} to use car_config.py.
+   */
+  async start(files, model, limits = this.limits ?? {}) {
+    const reply = await this._ask('start', { files, model, settings: { ...this.settings, limits } });
     this.started = Boolean(reply);
     return this._applied(reply, true);
   }
 
   /** Apply one kind of file. Returns true when it worked. */
   async apply(kind, files, model) {
-    if (!this.started) {
-      if (kind === 'car_config') this.limits = null;     // take them from the file
-      return this.start(files, model);
-    }
+    if (!this.started) return kind === 'car_config' ? this.start(files, model, {}) : this.start(files, model);
     const pick = (...names) => Object.fromEntries(names.map(name => [name, files[name]]));
     const [type, payload] = {
       code: ['apply_code', { files: pick('planner.py', 'controller.py', 'simulate_one_step.py') }],
@@ -82,6 +82,14 @@ export class Player {
     if (this.halted) this.setPaused(false);
     await this._refreshLidar();
     return true;
+  }
+
+  /** Start over with these files and every setting back to normal. */
+  async startFresh(files, model) {
+    this.settings = { ...SETTINGS };
+    this.timeScale = 1;
+    this.setPaused(false);
+    return this.start(files, model, {});
   }
 
   /** settings: any of accel_force, friction, lidar_beams, lidar_range, limits */

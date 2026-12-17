@@ -18,6 +18,7 @@ The goal is simple: make autonomous driving practice playful, practical, and cen
 
 ## Source Layout
 
+- `lessons/`: the code of each blog post (see [Lessons](#lessons))
 - `src/simulation_apis/`: simulation APIs (`simulate_one_step.py`, `random_world_generator.py`)
 - `src/modules/`: behavior modules (`planner/planner.py`, `controller/controller.py`)
 - `src/car_models/`: physics model scripts (`kinematic.py`, `bicycle.py`, `ackermann.py`, `drift.py`, `custom.py`)
@@ -93,6 +94,17 @@ Features:
 - `MODEL` tab (`src/car_models/*.py`): vehicle dynamics model (`step(state, dt)`), with presets.
 - `car_config.py`: shared vehicle limits and dimensions.
 - `world_config.py`: road, obstacles, and optional car initial state.
+
+## Lessons
+
+`?lesson=part-1` opens the code of a blog post and runs it. The bar at the top says what to expect, links back to the post, and `Reset to lesson` puts everything back. Changes are kept per lesson and never touch your sandbox code.
+
+A lesson is a folder in `lessons/` named after its id:
+
+- `world_config.py`, `planner.py`, `controller.py`: copied from the post's code blocks
+- `manifest.json`: `title`, `post` (URL), `model` (car model) and `expect` (one sentence on what the reader will see)
+
+To add one, also put `steerpy_lesson: <id>` in the post's front matter, which shows the "Open in SteerPy" button. In the blog repo, `python3 scripts/check_lessons.py` fails when a lesson and its post differ.
 
 ## Run / Apply Shortcuts
 

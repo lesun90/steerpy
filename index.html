@@ -57,6 +57,17 @@
     </div>
   </div>
 
+  <section class="lesson-bar" id="lessonBar" aria-label="Lesson" hidden>
+    <strong id="lessonTitle"></strong>
+    <span id="lessonExpect"></span>
+    <span class="lesson-actions" id="lessonActions">
+      <span class="lesson-state" id="lessonState" role="status"></span>
+      <button class="btn btn-ghost" id="btnLessonReset" title="Put back the post's code, world and settings, and start again" disabled>Reset to lesson</button>
+      <a id="lessonPost" target="_blank" rel="noopener">Read the post</a>
+      <a href="./">My sandbox</a>
+    </span>
+  </section>
+
   <div class="workspace">
     <!-- LEFT PANEL -->
     <div class="code-panel" id="codePanel">

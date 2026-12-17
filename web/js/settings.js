@@ -70,12 +70,13 @@ export function initSettings(player) {
   onToggle('chipSensors', on => player.setLidar(on));
 }
 
-/** Show the limits Python uses, which car_config.py may have changed. */
-export function showLimits(limits) {
+/** Show the values in use. Python may have corrected them, or car_config.py changed them. */
+export function showSettings({ settings, limits, timeScale }) {
+  const update = (id, value, digits) => { if (document.activeElement !== $(id)) show(id, value, digits); };
+  update('timeScale', timeScale, 1);
+  for (const [id, [name, digits]] of Object.entries(SETTINGS)) update(id, settings[name], digits);
   if (!limits) return;
-  for (const [id, [name, digits]] of Object.entries(LIMITS)) {
-    if (document.activeElement !== $(id)) show(id, limits[name], digits);
-  }
+  for (const [id, [name, digits]] of Object.entries(LIMITS)) update(id, limits[name], digits);
 }
 
 /** The limits as the text of a car_config.py file. */

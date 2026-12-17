@@ -1,4 +1,11 @@
+# controller.py
+
+# 1: full gas, 0: let it roll
+# below 0: brake, then go backward
+PEDAL = 0.5
+# -1: full left, 1: full right
+STEER = 0.0
+
+
 def controller(car, trajectory):
-    accel_cmd = 0.5   # half throttle
-    steer_cmd = 0.2   # slight right
-    return [accel_cmd, steer_cmd]
+    return [PEDAL, STEER]

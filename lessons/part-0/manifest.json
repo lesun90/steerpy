@@ -1,10 +1,10 @@
 {
   "title": "Part 0: Meet SteerPy: A Simulator You Can Break Without Consequences",
   "model": "kinematic",
-  "expect": "The car speeds up while turning right, and leaves the road after a few seconds. The controller ignores the planner's line.",
+  "expect": "The car speeds up, drives straight ahead and ends up in the desert. You can change that: take the arrow keys yourself (Settings, Who drives), or change a number in controller.py.",
   "try": [
-    {"file": "controller.py", "name": "steer_cmd", "value": "0.0", "effect": "goes straight on at the first corner"},
-    {"file": "controller.py", "name": "steer_cmd", "value": "-0.2", "effect": "turns left instead of right"},
-    {"file": "controller.py", "name": "accel_cmd", "value": "1.0", "effect": "reaches top speed sooner"}
+    {"file": "controller.py", "name": "STEER", "value": "-0.1", "effect": "watch TOP VIEW for half a minute"},
+    {"file": "controller.py", "name": "PEDAL", "value": "0.2", "effect": "compare SPEED with the faint line, which is the run before"},
+    {"file": "controller.py", "name": "PEDAL", "value": "-0.5", "effect": "watch SPEED, and which way the car goes"}
   ]
 }

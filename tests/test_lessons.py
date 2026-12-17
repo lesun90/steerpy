@@ -48,8 +48,9 @@ class LessonTest(unittest.TestCase):
 
     def test_part_0_leaves_the_road(self):
         sim = lesson("part-0")
-        self.assertLess(drive(sim, 1), sim.road.width / 2)
-        self.assertGreater(drive(sim, 3), sim.road.width / 2)
+        self.assertLess(drive(sim, 6), sim.road.width / 2)
+        self.assertAlmostEqual(sim.car.speed, 10.0, delta=0.1)
+        self.assertGreater(drive(sim, 1), sim.road.width / 2)
 
     def test_part_1_laps_at_5_mps(self):
         sim = lesson("part-1")
@@ -69,12 +70,23 @@ class LessonTest(unittest.TestCase):
         self.assertGreater(drive(corners, 80), 2.5)
 
     def test_part_0_suggestions_do_what_they_say(self):
-        usual, straight, left, fast = lesson("part-0"), *(suggestion("part-0", number) for number in range(3))
-        for sim in (usual, straight, left, fast):
-            sim.run(60)
-        self.assertAlmostEqual(straight.car.angle, 0.0)
-        self.assertGreater(left.car.angle, 5)
-        self.assertGreater(fast.car.speed, usual.car.speed + 1)
+        circle, slow, back = (suggestion("part-0", number) for number in range(3))
+        self.assertGreater(drive(circle, 3), circle.road.width / 2)
+        drive(circle, 23)
+        self.assertLess(abs(circle.car.x) + abs(circle.car.y), 5, "back at the start after one circle")
+        drive(slow, 3)
+        self.assertLess(slow.car.speed, 6)
+        drive(back, 3)
+        self.assertAlmostEqual(back.car.speed, -2.0)
+
+    def test_part_0_stays_on_a_round_road(self):
+        world = (LESSONS / "part-0" / "world_config.py").read_text(encoding="utf-8")
+        for before, after in {"(40, 0)": "(28, 12)", "(70, 20)": "(40, 40)", "(70, 55)": "(34, 62)", "(40, 80)": "(20, 74)"}.items():
+            self.assertIn(before, world)
+            world = world.replace(before, after)
+        controller = (LESSONS / "part-0" / "controller.py").read_text(encoding="utf-8").replace("STEER = 0.0", "STEER = -0.1")
+        sim = lesson("part-0", **{"world_config.py": world, "controller.py": controller})
+        self.assertLess(drive(sim, 60), sim.road.width / 2)
 
     def test_part_2_suggestions_do_what_they_say(self):
         shaky, loose, fast = (suggestion("part-2", number) for number in range(3))

@@ -5,6 +5,7 @@ const RADIANS = Math.PI / 180;
 const INK = '#2a2b29';
 const FAINT = '#8f8b7b';
 const WHEEL = [0.84, 0.3];         // meters
+const THIN_LINE = 0.1;             // meters: without dark edges, so that many lines stay readable
 
 /**
  * camera: {x, y, scale}, the point in the middle in meters and the pixels per meter.
@@ -123,6 +124,7 @@ function drawReaderLine(ctx, { points, width, color }, pixel) {
     }
     return;
   }
+  if (width < THIN_LINE) return stroke(ctx, points, color, 1.2 * pixel);
   // dark edges keep pale colors readable on the pale road
   const thickness = Math.max(width, 1.5 * pixel);
   stroke(ctx, points, INK, thickness + 2 * pixel);

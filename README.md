@@ -166,6 +166,10 @@ Turn on `Show LiDAR in the top view` in `Settings` to see the beams. Your code c
 - methods:
   - `set_runtime(...)`, `set_road_data(...)`, `set_obstacles(...)`, `set_scenario(...)`, `snapshot()`
 
+### `drawLine`
+
+`drawLine(points, width, color)` draws in the top view, until the next step. `points` is a list of `(x, y)`, and `width` is in meters. A line thinner than 0.1 m has no dark edges, so you can draw many of them, such as all the plans that a controller looked at.
+
 ## `world_config.py` Format
 
 Example:

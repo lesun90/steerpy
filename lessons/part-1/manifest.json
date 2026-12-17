@@ -1,6 +1,5 @@
 {
   "title": "Part 1: PID Controller: Make Your Car Hold the Lane",
-  "post": "https://work.withduong.com/2026/03/part-1-pid-from-scratch-make-the-car-hold-the-lane/",
   "model": "kinematic",
   "expect": "The car settles near 5 m/s and follows the middle of the road around the loop.",
   "try": [

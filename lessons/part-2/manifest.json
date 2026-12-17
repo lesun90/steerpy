@@ -1,6 +1,5 @@
 {
   "title": "Part 2: MPC - A Driver Who Knows the Car",
-  "post": "https://work.withduong.com/2026/03/part-2-mpc-a-driver-who-knows-the-car/",
   "model": "kinematic",
   "expect": "The car holds about 6 m/s through the sharp turns and starts steering before each one.",
   "try": [

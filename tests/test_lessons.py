@@ -41,7 +41,7 @@ class LessonTest(unittest.TestCase):
         for folder in LESSONS.iterdir():
             with self.subTest(folder.name):
                 manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(set(manifest), {"title", "post", "model", "expect", "try"})
+                self.assertEqual(set(manifest), {"title", "model", "expect", "try"})
                 self.assertIn(manifest["model"], CAR_MODELS)
                 self.assertEqual({path.name for path in folder.glob("*.py")}, FILES)
                 self.assertRegex(folder.name, r"^[\w-]+$")

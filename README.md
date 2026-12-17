@@ -95,13 +95,13 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 
 ## Lessons
 
-`?lesson=part-1` opens the code of a blog post and runs it. The page says what to expect, suggests values to try, and links back to the post. `Reset to lesson` puts everything back. Changes are kept per lesson and never touch your sandbox code.
+`?lesson=part-1` opens the code of a blog post and runs it. The page says what to expect and suggests values to try. `Reset to lesson` puts everything back. Changes are kept per lesson and never touch your sandbox code.
 
 A lesson is a folder in `lessons/` named after its id:
 
 - `world_config.py`, `planner.py`, `controller.py`: copied from the post's code blocks
 - `manifest.json`:
-  - `title`, `post` (URL) and `model` (car model)
+  - `title` and `model` (car model)
   - `expect`: one sentence on what the reader will see
   - `try` (optional): values for the reader to try. Each has `file`, `name`, `value` and `effect`, and the page shows it as a button. A test checks that the name is in the file.
 

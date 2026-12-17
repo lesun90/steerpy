@@ -304,7 +304,6 @@ const flows = {
 
     await reader.open('?lesson=part-1');
     assert.match(await reader.text('title'), /^Part 1/);
-    assert.match(await page.$eval('#post', link => link.href), /\/part-1-pid/);
     assert.equal(await reader.hidden('edited'), true);
     const first = await atTwoSeconds();
 

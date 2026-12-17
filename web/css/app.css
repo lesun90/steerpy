@@ -95,11 +95,11 @@ select, dialog input:not([type=checkbox]) {
 .head h1 b { color: var(--orange-text); }
 #title { overflow: hidden; font-weight: 400; letter-spacing: 0; text-overflow: ellipsis; }
 #edited { flex: none; border: 1px solid var(--orange-text); padding: 0 7px; color: var(--orange-text); font-size: var(--text-small); letter-spacing: 0; }
-.head a, .head button {
+.head button {
   border: 0; border-left: 1px solid var(--ink); background: none;
-  color: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  font-weight: 600; cursor: pointer;
 }
-.head a:hover, .head button:hover { background: var(--ink); color: var(--paper); }
+.head button:hover { background: var(--ink); color: var(--paper); }
 .head :focus-visible { outline-offset: -3px; }
 
 /* ---- code */
@@ -291,11 +291,8 @@ dialog .button { margin-top: 6px; }
   #app::after { inset: 7px; }
   #scene { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
 
-  .head { flex-wrap: wrap; margin: -3px -3px 0; }
+  .head { margin: -3px -3px 0; }
   .head > * { min-height: 44px; padding: 0 10px; }
-  .head h1 { flex: 1 1 100%; min-height: 30px; border-bottom: 1px solid var(--rule-soft); }
-  .head a, .head button { flex: 1; justify-content: center; }
-  .head a { border-left: 0; }
   #edited { margin-left: auto; }
 
   .button.small { min-height: 34px; }
@@ -331,12 +328,6 @@ dialog .button { margin-top: 6px; }
 
 /* most phones, once the browser's own bars are on the screen */
 @media (max-width: 599px) and (max-height: 780px) {
-  .head { flex-wrap: nowrap; }
-  .head > * { padding: 0 8px; }
-  .head h1 { flex: 1 1 0; border-bottom: 0; }
-  .head h1 b, #title { display: none; }        /* the post's link says which lesson it is */
-  .head a, .head button { flex: none; }
-  .head a { border-left: 1px solid var(--ink); }
   .foot { flex-wrap: nowrap; font-size: var(--text-small); }
   .foot .button { flex: 1 1 auto; }
   .foot .choice { flex: 1 1 auto; }

@@ -234,6 +234,7 @@ select, dialog input:not([type=checkbox]) {
 .legend .reference { border-top: 2px dashed #064a52; }
 .legend .planned { border-top: 4px dotted var(--ink); }
 .legend .offset { border-color: var(--bad); }
+.legend .before { border-color: #8f8b7b; }
 .plot canvas { display: block; width: 100%; height: clamp(84px, 13.5vh, 124px); }
 .plot h2 i { width: 14px; border-top: 2px dashed var(--ink); }
 .plot .before { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-weight: 400; letter-spacing: 0; text-transform: none; }

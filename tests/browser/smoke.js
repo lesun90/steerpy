@@ -298,7 +298,8 @@ const flows = {
     const before = () => reader.page.evaluate(() => {
       const { before } = window.steerpy.player;
       const label = document.querySelector('.plot .before');
-      return { seconds: (before?.length ?? 0) / 60, speed: before?.at(-1)[1], label: label.checkVisibility() };
+      const { trailBefore } = window.steerpy.player;
+      return { seconds: (before?.length ?? 0) / 60, speed: before?.at(-1)[1], label: label.checkVisibility(), trail: trailBefore.length, key: document.getElementById('beforeKey').checkVisibility() };
     });
     const restarted = () => reader.until(() => window.steerpy.player.state.time < 0.5);
     await reader.without3D();
@@ -313,7 +314,7 @@ const flows = {
     await restarted();
     await reader.until(() => !document.querySelector('.plot .before').hidden);
     const first = await before();
-    assert(first.seconds > 2 && first.speed > 8, JSON.stringify(first));
+    assert(first.seconds > 2 && first.speed > 8 && first.trail >= 20 && first.key, JSON.stringify(first));
     assert.equal(first.label, true);
 
     // a second press right away keeps it, and so does Run
@@ -328,7 +329,7 @@ const flows = {
     assert((await before()).speed < 3, 'now it is the slow run');
     await reader.click('#reset');
     await reader.until(() => document.querySelector('.plot .before').hidden);
-    assert.equal((await before()).seconds, 0);
+    assert.equal((await before()).seconds + (await before()).trail, 0);
   },
 
   async lessons(reader) {

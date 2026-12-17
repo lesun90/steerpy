@@ -77,7 +77,7 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 
 1. Edit code in one of the tabs.
 2. Press `Run` (or `Ctrl+S`). This applies all changed files at once. The car keeps going from where it is, unless you changed `world_config.py`, which moves it back to the start.
-3. Watch the 3D view, the top view and the plots. After a restart, a faint line on both plots shows the run before, at the same time since its start, so that you can compare the two.
+3. Watch the 3D view, the top view and the plots. After a restart, the run before stays as a faint line, so that you can compare the two: where it drove in the top view, and the same seconds since its start on both plots. `Edit path` shows where the car drove, too.
 4. Repeat fast: tweak, run, observe, improve.
 
 `Ctrl+S` saves your code in this browser, and a track you choose is saved at once. In a lesson, `Run` saves too. `Reset all` puts back the original code, path and settings.

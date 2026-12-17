@@ -71,6 +71,7 @@ function draw(now) {
   if (!state) return;
   const canvas = $('topCanvas');
   drawTopView(canvas, player, { x: state.x, y: state.y, scale: Math.min(canvas.clientWidth, canvas.clientHeight) / TOP_VIEW_M });
+  $('beforeKey').hidden = !player.trailBefore.length;
   track.bigView.draw();
   $('offPath').textContent = `off path ${state.off_path.toFixed(2)} m`;
   drawPlots(player);

@@ -43,6 +43,7 @@ export class Player {
     this.history = [];           // [time, speed, steer angle, target speed or null]
     this.record = [];            // the same, from the start of this run
     this.before = null;          // the record of the run before this one
+    this.trailBefore = [];       // and its trail
     this.speed = 1;              // simulated time / time asked for
     this.stepMs = 0;             // what one step takes Python
 
@@ -116,6 +117,7 @@ export class Player {
     this.setPaused(false);
     const worked = await this.start(files, model, {});
     this.before = null;
+    this.trailBefore = [];
     return worked;
   }
 
@@ -207,7 +209,7 @@ export class Player {
   }
 
   _newRun() {
-    if (this.record.length * DT >= SHORT_RUN_S) this.before = this.record;
+    if (this.record.length * DT >= SHORT_RUN_S) [this.before, this.trailBefore] = [this.record, this.trail];
     this.trail = [];
     this.history = [];
     this.record = [];

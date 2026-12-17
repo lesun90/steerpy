@@ -3,15 +3,17 @@ import { fitCanvas } from './dom.js';
 
 const RADIANS = Math.PI / 180;
 const INK = '#2a2b29';
+const FAINT = '#8f8b7b';
 const WHEEL = [0.84, 0.3];         // meters
 
 /**
  * camera: {x, y, scale}, the point in the middle in meters and the pixels per meter.
- * path: another path to show instead of the world's, with no car, while it is being edited.
+ * path: another path to show instead of the world's, while it is being edited. Then there is no car,
+ * but the line it drove stays as a faint one, to fit the path to.
  */
 export function drawTopView(canvas, player, camera, path = null) {
   const area = fitCanvas(canvas);
-  const { state, world, limits, trail, lidarOn, settings } = player;
+  const { state, world, limits, trail, trailBefore, lidarOn, settings } = player;
   if (!area || !world) return;
   const { ctx, width, height } = area;
   const pixel = 1 / camera.scale;
@@ -24,6 +26,7 @@ export function drawTopView(canvas, player, camera, path = null) {
   drawGrid(ctx, camera, width * pixel, height * pixel);
   drawRoad(ctx, path ?? world.path, world, pixel);
   world.obstacles.forEach(obstacle => drawObstacle(ctx, obstacle, pixel));
+  stroke(ctx, path ? trail : trailBefore, FAINT, 2 * pixel);
   if (!path && state) {
     if (lidarOn && state.lidar) drawLidar(ctx, state, settings.lidar_range, pixel);
     stroke(ctx, [...trail, [state.x, state.y]], INK, 2 * pixel);

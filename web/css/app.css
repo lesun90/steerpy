@@ -229,6 +229,7 @@ select, dialog input:not([type=checkbox]) {
 #editPath { grid-column: 1 / -1; }
 .top-view { flex: 1; min-height: 150px; display: flex; flex-direction: column; }
 .top-view .canvas-area { flex: 1; min-height: 0; position: relative; }
+.top-view .max { position: absolute; top: 5px; right: 8px; padding: 0 3px; background: var(--card); color: var(--ink-2); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .legend { display: flex; flex-wrap: wrap; gap: 1px 10px; border-top: 1px solid var(--rule-soft); padding: 5px 10px; color: var(--ink-2); font-size: var(--text-small); }
 .legend i { display: inline-block; width: 15px; margin-right: 5px; vertical-align: 3px; border-top: 2px solid var(--ink); }
 .legend .reference { border-top: 2px dashed #064a52; }

@@ -110,6 +110,8 @@ const flows = {
     assert(off_path < 2, `off path by ${off_path}`);
     assert(rate > 0.9, `ran at ${rate} of real time`);
     assert.match(await reader.text('speedValue'), /^[45]\.\d\d \/ 5\.0$/);
+    assert.match(await reader.text('offPath'), /^off path \d\.\d\d m$/);
+    assert.match(await reader.text('offPathMax'), /^max \d\.\d\d m$/);
     assert.match(await reader.text('status'), /Running/);
 
     await reader.click('#pause');
@@ -355,7 +357,7 @@ const flows = {
 
     // change one constant with a button, see it work, and find it again after a reload
     await reader.click('#suggestions button');
-    await reader.until(() => /settles just below/.test(document.getElementById('toastText').textContent));
+    await reader.until(() => /^KI_SPEED = 0: /.test(document.getElementById('toastText').textContent));
     assert.match(await reader.code('controller.py'), /^KI_SPEED = 0$/m);
     assert.equal(await reader.hidden('edited'), false);
     await reader.set('friction', 0.5);
@@ -429,7 +431,8 @@ const flows = {
     await reader.until(() => document.getElementById('bigView').classList.contains('editing') && !document.getElementById('bigView').hidden);
     const before = await waypoints();
     assert.equal((await page.$$('#handles button')).length, before.length);
-    let [x, y] = await point(12);
+    const top = before.length >> 1;      // a point halfway around: at the top of the map
+    let [x, y] = await point(top);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 5, y + 30, { steps: 4 });
@@ -448,7 +451,7 @@ const flows = {
     const after = await waypoints();
     assert.equal(after.length, before.length + 1);
     assert.deepEqual(after, await written());
-    assert(after[13][1] < before[12][1] - 3, 'the dragged point moved down');
+    assert(after[top + 1][1] < before[top][1] - 3, 'the dragged point moved down');
     assert.equal(await page.$eval('#preset', select => select.value), 'Custom');
     await runs();
     await reader.click('#undo');
@@ -580,11 +583,12 @@ const flows = {
     });
     await reader.open('?lesson=part-1');
     await reader.until(() => /3D is not available/.test(document.getElementById('viewHint').textContent));
-    await reader.replace('controller.py', 'KP_SPEED = 0.30', 'KP_SPEED = 0.10');
+    const original = await reader.code('controller.py');
+    await reader.replace('controller.py', 'KP_SPEED = 0.', 'KP_SPEED = 0.2');
     await reader.click('#run');
     await reader.until(() => window.steerpy.player.state.speed > 1);
     await reader.click('#reset');
-    await reader.until(() => /KP_SPEED = 0\.30/.test(window.steerpy.editor.getCode('controller.py')));
+    await reader.until(original => window.steerpy.editor.getCode('controller.py') === original, 10000, original);
   },
 
   /** The editor comes from another server. Without it a plain text box has to do. */

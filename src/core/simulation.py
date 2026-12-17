@@ -193,6 +193,7 @@ class Simulation:
             "accel_cmd": car.accel_cmd,
             "steer_cmd": car.steer_cmd,
             "off_path": self.off_path,
+            "off_path_max": self.off_path_max,
             "path_point": list(self.path_point),
             "last_contact": self.last_contact,
             "body": {
@@ -285,6 +286,7 @@ class Simulation:
 
         self.frame = 0
         self.last_contact = None      # time when the car last touched an obstacle
+        self.off_path_max = 0.0       # the largest distance from the path since the start
         self.lines = []
         self._sensor_pose = (car.x, car.y, car.angle)
         self.suspension = Suspension()
@@ -311,6 +313,7 @@ class Simulation:
         """Update the distance from the path and the ground under the wheels."""
         car = self.car
         self.off_path, *self.path_point = self.road.closest_point(car.x, car.y)
+        self.off_path_max = max(self.off_path_max, self.off_path)
         reach = math.hypot(car.wheelbase, car.width)
         on_road = self.off_path + reach < self.terrain.flat_half_width
         self.suspension.read_ground(car, lambda x, y: self.terrain.height(x, y, on_road))

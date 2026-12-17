@@ -49,6 +49,20 @@ class Part1(unittest.TestCase):
         self.assertLess(farthest, 4.0)
 
 
+class OffPath(unittest.TestCase):
+    def test_the_max_is_the_farthest_of_this_run(self):
+        sim = part1()
+        offs = [sim.off_path]
+        for _ in range(900):
+            sim.step()
+            offs.append(sim.off_path)
+        shown = sim.snapshot()
+        self.assertEqual(shown["off_path_max"], max(offs))
+        self.assertGreater(shown["off_path_max"], shown["off_path"])
+        sim.restart()
+        self.assertEqual(sim.off_path_max, sim.off_path)
+
+
 class Restart(unittest.TestCase):
     def test_restart_matches_a_fresh_load(self):
         sim = part1()

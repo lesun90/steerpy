@@ -1,0 +1,163 @@
+"""Road distances, LiDAR, terrain and suspension."""
+
+import math
+import random
+import unittest
+
+from core.config import LIMITS, read_car_limits
+from core.geometry import Road
+from core.terrain import Terrain
+from tests.helpers import PART1, STRAIGHT_ROAD, part1, simulate, state
+
+ROCKY = '\nterrain = "rocky"\n'
+
+
+def marched_ray(road, x, y, heading_deg, max_range, step):
+    """The way index.html measures: walk along the ray until it leaves the road or hits something."""
+    dx, dy = math.cos(math.radians(heading_deg)), math.sin(math.radians(heading_deg))
+    travelled = step
+    while travelled < max_range:
+        px, py = x + dx * travelled, y + dy * travelled
+        if road.closest_point(px, py)[0] >= road.width / 2:
+            return travelled
+        for o in road.obstacles:
+            c, s = math.cos(math.radians(o["heading_deg"])), math.sin(math.radians(o["heading_deg"]))
+            rx, ry = px - o["x"], py - o["y"]
+            if abs(c * rx + s * ry) < o["length"] / 2 and abs(c * ry - s * rx) < o["width"] / 2:
+                return travelled
+        travelled += step
+    return -1.0
+
+
+class Lidar(unittest.TestCase):
+    def test_distances_on_a_straight_road(self):
+        sim = simulate({"world_config.py": STRAIGHT_ROAD + "obstacles = [(20, 0, 4, 2, 0)]\ncar_init = [10, 0, 0]\n"})
+        sensors = sim.sensors
+        self.assertAlmostEqual(sensors.front, 8.0)
+        self.assertAlmostEqual(sensors.left, 5.0)
+        self.assertAlmostEqual(sensors.right, 5.0)
+        self.assertAlmostEqual(sensors.rear, 15.0)      # the road ends in a half circle
+        self.assertAlmostEqual(sensors.front_left, 5.0 * math.sqrt(2))
+        self.assertEqual(len(sensors.lidar), 72)
+        self.assertIs(sensors.lidar, sensors.lidar)
+
+    def test_clear_beam_is_minus_one(self):
+        sim = simulate({"world_config.py": STRAIGHT_ROAD + "car_init = [40, 0, 0]\n"})
+        self.assertEqual(sim.sensors.front, -1.0)
+
+    def test_beams_turn_counterclockwise_with_the_car(self):
+        sim = simulate({"world_config.py": STRAIGHT_ROAD + "car_init = [40, 2, 90]\n"})
+        self.assertAlmostEqual(sim.sensors.front, 3.0)
+        self.assertAlmostEqual(sim.sensors.rear, 7.0)
+
+    def test_matches_marching_along_each_ray(self):
+        obstacles = [(30, -49, 4, 2, 20), (49, 10, 3, 1, 80), (-20, 51, 2, 2, 45)]
+        road = simulate({**PART1, "world_config.py": PART1["world_config.py"] + f"\nobstacles = {obstacles}\n"}).road
+        choose = random.Random(1)
+        step = 0.05
+        for _ in range(12):
+            px, py = choose.choice(road.path)
+            x, y = px + choose.uniform(-3, 3), py + choose.uniform(-3, 3)
+            heading = choose.uniform(0, 360)
+            for i, exact in enumerate(road.scan(x, y, heading, 12, 22.0)):
+                marched = marched_ray(road, x, y, heading + 30 * i, 22.0, step)
+                if marched < 0 or exact < 0:
+                    self.assertGreater(max(marched, exact) if marched != exact else 22, 22 - 2 * step)
+                else:
+                    self.assertAlmostEqual(exact, marched, delta=1.01 * step)
+
+    def test_sensors_are_measured_only_when_read(self):
+        sim = part1()
+        calls = []
+        scan = sim.road.scan
+        sim.road.scan = lambda *args: calls.append(1) or scan(*args)
+        sim.run(10)
+        self.assertEqual(calls, [])
+        reads = "def controller(car, trajectory):\n    return [car.sensors.front > 0, car.sensors.left > 50]\n"
+        sim.apply_code({"controller.py": reads})
+        sim.run(10)
+        self.assertEqual(len(calls), 10)
+
+
+class Ground(unittest.TestCase):
+    def test_smooth_road_is_flat(self):
+        terrain = part1().terrain
+        for x, y in terrain.road.path:
+            self.assertEqual(terrain.height(x, y + 2.0), 0.0)
+
+    def test_near_road_shortcut_gives_the_same_height(self):
+        terrain = Terrain(part1().road, "rocky")
+        for x, y in terrain.road.path[::7]:
+            self.assertEqual(terrain.height(x, y + 3.0), terrain.height(x, y + 3.0, on_road=True))
+
+    def test_distance_grid_is_close_to_the_true_distance(self):
+        terrain = part1().terrain
+        choose = random.Random(2)
+        for _ in range(200):
+            x, y = choose.uniform(-85, 85), choose.uniform(-85, 85)
+            true = terrain.road.closest_point(x, y)[0]
+            if true > 3:
+                self.assertAlmostEqual(terrain._distance_to_path(x, y), true, delta=0.4)
+
+    def test_grid_covers_the_track(self):
+        grid = part1().terrain.grid(spacing=4.0)
+        self.assertEqual(len(grid["heights"]), grid["columns"] * grid["rows"])
+        self.assertGreater(max(grid["heights"]), 0.5)
+
+    def test_rocky_run_repeats_and_differs_from_smooth(self):
+        rocky = PART1["world_config.py"] + ROCKY
+        first, second, smooth = part1(world_config=rocky), part1(world_config=rocky), part1()
+        for sim in (first, second, smooth):
+            sim.run(600)
+        self.assertEqual(state(first), state(second))
+        self.assertNotEqual(state(first), state(smooth))
+
+    def test_parked_car_stays_put_on_rocky_ground(self):
+        sim = simulate({"world_config.py": PART1["world_config.py"] + ROCKY})
+        start = state(sim)
+        sim.run(300)
+        self.assertEqual(state(sim), start)
+
+
+class Springs(unittest.TestCase):
+    def movement(self, sim):
+        heights = []
+        for _ in range(1200):
+            sim.step()
+            springs = sim.suspension
+            for (along, side), ground in zip(springs.corners(sim.car), springs.ground):
+                heights.append(ground - springs.height - along * springs.pitch - side * springs.roll)
+        return max(map(abs, heights))
+
+    def test_wheels_move_more_on_rocky_ground(self):
+        smooth = self.movement(part1())
+        rocky = self.movement(part1(world_config=PART1["world_config.py"] + ROCKY))
+        self.assertGreater(rocky, 2 * smooth)
+        self.assertGreater(smooth, 0.01)
+        self.assertLess(rocky, 0.3)
+
+    def test_body_squats_when_accelerating_and_leans_out_of_turns(self):
+        sim = simulate({"world_config.py": STRAIGHT_ROAD})
+        sim.manual = (1.0, 0.0)
+        sim.run(20)
+        self.assertGreater(sim.suspension.pitch, 0.005)   # nose up
+        sim.manual = (1.0, -0.4)
+        sim.run(60)
+        self.assertGreater(sim.suspension.roll, 0.005)    # left side up in a left turn
+
+
+class CarLimits(unittest.TestCase):
+    def test_defaults_and_old_names(self):
+        self.assertEqual(read_car_limits({}), LIMITS)
+        self.assertEqual(read_car_limits({"speed_max": 7})["max_speed"], 7.0)
+
+    def test_impossible_values_are_repaired(self):
+        limits = read_car_limits({"min_speed": 5, "max_speed": -1, "wheelbase": 99, "length": 4, "min_steering_speed_deg_s": 3})
+        self.assertEqual((limits["min_speed"], limits["max_speed"]), (-1.0, 5.0))
+        self.assertEqual(limits["wheelbase"], 3.6)
+        self.assertEqual(limits["min_steering_speed_deg_s"], -1.0)
+        self.assertEqual(read_car_limits({"length": "long"}), LIMITS)
+
+
+if __name__ == "__main__":
+    unittest.main()

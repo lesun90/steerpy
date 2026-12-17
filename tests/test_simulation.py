@@ -1,0 +1,182 @@
+"""Motion, restart and applying code."""
+
+import json
+import math
+import unittest
+
+from tests.helpers import FIXTURES, PART1, STRAIGHT_ROAD, part1, simulate, state
+
+GOLDEN = json.loads((FIXTURES / "golden_part1.json").read_text())
+
+
+class MatchesTheOriginalSimulator(unittest.TestCase):
+    """golden_part1.json was recorded with the code as it was before the refactor."""
+
+    def test_every_car_model(self):
+        for model, rows in GOLDEN.items():
+            with self.subTest(model):
+                sim = simulate(PART1, model=model)
+                for second, expected in enumerate(rows, 1):
+                    sim.run(60)
+                    car = sim.car
+                    actual = (car.x, car.y, car.angle, car.speed, car.steer_angle)
+                    for a, b in zip(actual, expected):
+                        self.assertAlmostEqual(a, b, places=6, msg=f"after {second} s")
+
+
+class Part1(unittest.TestCase):
+    def drive(self, sim, seconds=90):
+        path = sim.road.path
+        track = sum(math.dist(a, b) for a, b in zip(path, path[1:] + path[:1]))
+        driven = farthest = 0.0
+        for _ in range(seconds * 60):
+            sim.step()
+            driven += sim.car.speed / 60
+            farthest = max(farthest, sim.off_path)
+        return driven / track, farthest
+
+    def test_finishes_a_lap_on_the_road_at_5_mps(self):
+        sim = part1()
+        laps, farthest = self.drive(sim)
+        self.assertGreater(laps, 1.0)
+        self.assertLess(farthest, 4.0)
+        self.assertAlmostEqual(sim.car.speed, 5.0, delta=0.05)
+
+    def test_finishes_a_lap_on_rocky_ground(self):
+        sim = part1(world_config=PART1["world_config.py"] + '\nterrain = "rocky"\n')
+        laps, farthest = self.drive(sim)
+        self.assertGreater(laps, 1.0)
+        self.assertLess(farthest, 4.0)
+
+
+class Restart(unittest.TestCase):
+    def test_restart_matches_a_fresh_load(self):
+        sim = part1()
+        sim.run(600)
+        sim.restart()
+        fresh = part1()
+        self.assertEqual(state(sim), state(fresh))
+        sim.run(600)
+        fresh.run(600)
+        self.assertEqual(state(sim), state(fresh))
+
+    def test_restart_clears_reader_state(self):
+        sim = part1()
+        sim.run(600)
+        self.assertNotEqual(sim._behavior["files"]["controller.py"]["speed_integral"], 0.0)
+        sim.restart()
+        self.assertEqual(sim._behavior["files"]["controller.py"]["speed_integral"], 0.0)
+
+    def test_random_numbers_repeat(self):
+        noisy = "import random\ndef controller(car, trajectory):\n    return [random.random(), random.uniform(-1, 1)]\n"
+        sim = part1(controller=noisy)
+        sim.run(120)
+        first = state(sim)
+        sim.restart()
+        sim.run(120)
+        self.assertEqual(state(sim), first)
+
+    def test_restart_keeps_changed_limits(self):
+        sim = part1()
+        sim.set_limits({"max_speed": 3.0})
+        sim.restart()
+        self.assertEqual(sim.car.max_speed, 3.0)
+
+
+class ApplyingCode(unittest.TestCase):
+    def test_new_controller_keeps_the_car_in_place(self):
+        sim = part1()
+        sim.run(300)
+        before = state(sim)
+        sim.apply_code({"controller.py": "def controller(car, trajectory):\n    return [-1, 0]\n"})
+        self.assertEqual(state(sim), before)
+        sim.run(60)
+        self.assertLess(sim.car.speed, before[3])
+
+    def test_world_moves_the_car_to_the_start(self):
+        sim = part1()
+        sim.run(300)
+        sim.apply_world(STRAIGHT_ROAD)
+        self.assertEqual((sim.car.x, sim.car.y, sim.car.angle, sim.car.speed), (0, 0, 0, 0))
+        self.assertEqual(sim.frame, 0)
+
+    def test_removing_car_init_removes_the_old_start(self):
+        sim = simulate({"world_config.py": STRAIGHT_ROAD + "car_init = [30, 1, 90, 5, 2]\n"})
+        car = sim.car
+        self.assertEqual((car.x, car.y, car.angle, car.steer_angle, car.speed), (30, 1, 90, 5, 2))
+        sim.apply_world(STRAIGHT_ROAD)
+        self.assertEqual((sim.car.x, sim.car.y, sim.car.angle, sim.car.speed), (0, 0, 0, 0))
+
+    def test_obstacles_alone_keep_the_current_road(self):
+        # Part 0 asks readers to paste only this
+        sim = simulate({"world_config.py": STRAIGHT_ROAD})
+        sim.apply_world("obstacles = [(40, -2, 4.5, 2.0, 0)]\n")
+        self.assertEqual(sim.road.path[-1], (100.0, 0.0))
+        self.assertFalse(sim.road.closed)
+        self.assertEqual(len(sim.world_model.obstacles), 1)
+
+    def test_manual_driving_overrides_the_controller(self):
+        sim = part1()
+        sim.manual = (1.0, 0.0)
+        sim.run(60)
+        self.assertGreater(sim.car.speed, 8.0)
+        self.assertTrue(sim.lines, "the planner's line should still show")
+
+    def test_commands_are_limited(self):
+        sim = part1(controller="def controller(car, trajectory):\n    return [9, 9]\n")
+        sim.run(60)
+        self.assertEqual(sim.car.steer_angle, 40.0)
+
+
+class WhatReadersSee(unittest.TestCase):
+    """The objects passed to reader code."""
+
+    def test_loop_path_starts_at_the_car(self):
+        sim = part1()
+        sim.run(1200)
+        x, y = sim.car.x, sim.car.y
+        sim.step()
+        px, py = sim.world_model.road_data["path"][0]
+        self.assertLess((px - x) ** 2 + (py - y) ** 2, 1.0)
+
+    def test_time_step_is_fixed(self):
+        sim = part1()
+        sim.run(3)
+        self.assertEqual(sim.world_model.dt, 1 / 60)
+        self.assertEqual(sim.world_model.frame_id, 3)
+
+    def test_three_argument_entry_point(self):
+        source = "def simulate_one_step(car, sensors, world_model):\n    car.accel_cmd = 1.0 if sensors.front > 1 else 0.5\n"
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "simulate_one_step.py": source})
+        sim.run(60)
+        self.assertGreater(sim.car.speed, 5)
+
+    def test_draw_line_formats(self):
+        draw = "\n".join([
+            "def controller(car, trajectory):",
+            "    drawLine([(0, 0), (1, 1)], 0.2, 'red')",
+            "    drawLine([0, 0, 1, 1])",
+            "    drawLine([{'x': 0, 'y': 0, 'speed': 3}, {'xy': (1, 1)}])",
+            "    car.drawLine({'x1': 0, 'y1': 0, 'x2': 1, 'y2': 1})",
+            "    drawLine([(0, 0)])",
+            "    return [0, 0]",
+        ])
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "controller.py": draw})
+        sim.step()
+        points = [line["points"] for line in sim.lines]
+        self.assertEqual(points, [
+            [[0, 0], [1, 1]],
+            [[0, 0], [1, 1]],
+            [[0, 0, 3], [1, 1]],
+            [[0, 0], [1, 1]],
+        ])
+        self.assertEqual(sim.lines[0]["color"], "red")
+
+    def test_snapshot_is_plain_data(self):
+        sim = part1()
+        sim.run(10)
+        json.dumps(sim.snapshot())
+
+
+if __name__ == "__main__":
+    unittest.main()

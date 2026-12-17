@@ -22,9 +22,10 @@ The goal is simple: make autonomous driving practice playful, practical, and cen
 - `src/modules/`: behavior modules (`planner/planner.py`, `controller/controller.py`)
 - `src/car_models/`: physics model scripts (`kinematic.py`, `bicycle.py`, `ackermann.py`, `drift.py`, `custom.py`)
 - `src/sample_config/`: world/config samples (`world_config.py`, `car_config.py`)
-- `src/core/`: shared simulator Python data types (`Car`, `Sensors`, `WorldModel`)
+- `src/core/`: the simulator itself. `simulation.py` runs it without a browser; the rest is the car, road, sensors, terrain, suspension and error reporting
 - `src/runtime/`: Pyodide runtime helper scripts loaded by `index.html`
 - `tools/`: desktop utilities (`steerpy_py_ui.py` — native Python viewer with auto-reload, no browser needed)
+- `tests/`: tests for `src/core/`. Run them from the repo root with `python3 -m unittest` (no packages to install)
 
 ## Requirements
 

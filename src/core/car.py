@@ -64,6 +64,8 @@ class Car:
         self.accel_force = 12.0
         self.friction = 0.16
         self._did_simulate_step = False
+        self._on_log = None
+        self._on_draw_line = None
         self._model_step_fn = None
         self._model_state = None
         sensor_cls = globals().get("Sensors")
@@ -122,7 +124,7 @@ class Car:
         s.steer_angle_deg = self.steer_angle
         accel_cmd = self._clamp(float(self.accel_cmd), -1.0, 1.0)
         s.accel_cmd = accel_cmd
-        s.steer_cmd = self.steer_cmd
+        s.steer_cmd = self._clamp(float(self.steer_cmd), -1.0, 1.0)
         s.accel_force = float(accel_force)
         s.friction = float(friction)
         s.dt = float(dt)
@@ -171,8 +173,10 @@ class Car:
         self.friction = float(friction)
         self._did_simulate_step = True
 
+    # index.html still loads this file into shared globals and provides _cb_log and drawLine
+    # there. Simulation sets the two hooks instead.
     def log(self, msg):
-        _cb_log(str(msg))
+        (self._on_log or _cb_log)(str(msg))
 
     def drawLine(self, line, width=0.08, color="rgba(125,249,255,.9)"):
-        drawLine(line, width, color)
+        (self._on_draw_line or drawLine)(line, width, color)

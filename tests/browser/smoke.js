@@ -225,6 +225,13 @@ const flows = {
     await reader.press('Control', 'Enter');
     await reader.until(() => window.steerpy.player.manual === null);
 
+    // and so does Reset, also when no code was changed
+    await reader.set('driver', 'keys');
+    assert.equal(await page.$eval('#reset', button => button.disabled), false);
+    await reader.click('#reset');
+    await reader.until(() => window.steerpy.player.manual === null && document.getElementById('reset').disabled);
+    await page.focus('#editor .CodeMirror textarea');
+
     // typing in the editor must not pause or zoom; Ctrl+S keeps the code across a reload, under the old keys
     await keyboard.type('# - +');
     assert.equal((await reader.player()).paused, false);

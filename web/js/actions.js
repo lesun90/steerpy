@@ -140,7 +140,7 @@ export class Actions {
     const otherModel = workspace.model !== workspace.original.model;
     editor.markEdited(names);
     $('edited').hidden = !workspace.lesson || !(names.length || otherModel);
-    $('reset').disabled = !this.ready || !(names.length || otherModel || this.player.customized);
+    $('reset').disabled = !this.ready || !(names.length || otherModel || this.player.customized || this.player.manual);
   }
 
   reportError(error) {

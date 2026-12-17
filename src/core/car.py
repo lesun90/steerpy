@@ -1,5 +1,8 @@
 # SteerPy author, 2026.
 
+from .sensors import Sensors
+
+
 class Car:
     """
     Vehicle state object passed to simulate_one_step(car, world_model).
@@ -68,8 +71,7 @@ class Car:
         self._on_draw_line = None
         self._model_step_fn = None
         self._model_state = None
-        sensor_cls = globals().get("Sensors")
-        self.sensors = sensor_cls() if callable(sensor_cls) else None
+        self.sensors = Sensors()
 
     @staticmethod
     def _clamp(value, lo, hi):
@@ -173,10 +175,11 @@ class Car:
         self.friction = float(friction)
         self._did_simulate_step = True
 
-    # index.html still loads this file into shared globals and provides _cb_log and drawLine
-    # there. Simulation sets the two hooks instead.
+    # the Simulation sets both hooks
     def log(self, msg):
-        (self._on_log or _cb_log)(str(msg))
+        if self._on_log:
+            self._on_log(str(msg))
 
     def drawLine(self, line, width=0.08, color="rgba(125,249,255,.9)"):
-        (self._on_draw_line or drawLine)(line, width, color)
+        if self._on_draw_line:
+            self._on_draw_line(line, width, color)

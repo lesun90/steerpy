@@ -1,0 +1,6 @@
+{
+  "name": "steerpy-browser-tests",
+  "private": true,
+  "scripts": { "test": "node smoke.js" },
+  "devDependencies": { "puppeteer-core": "^24.0.0" }
+}

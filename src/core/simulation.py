@@ -24,6 +24,7 @@ CAR_MODELS = ("kinematic", "bicycle", "ackermann", "drift", "custom")
 
 STATE = ("x", "y", "angle", "speed", "vx", "vy", "steer_angle")
 TILT_TURN_PER_S = 0.5      # how strongly sideways tilt turns the car on rocky ground
+MAX_LINES = 500            # per step; older lines are dropped
 PARKED_SPEED = 0.05        # below this, a car with no throttle does not roll downhill
 
 _SRC = pathlib.Path(__file__).resolve().parent.parent
@@ -69,7 +70,7 @@ class Simulation:
 
     # ---- applying code
 
-    def restart(self, files=None):
+    def restart(self, files=None, model=None):
         """Start over as if the page had just loaded: new car, world and reader state.
 
         If a file has an error, the running simulation is left as it was.
@@ -78,13 +79,15 @@ class Simulation:
         self._seed_random()
         source = files["world_config.py"]
         config = read_world(run_file("world_config.py", source), source, self._config)
-        model = self._load_model(self.model, files.get(MODEL_FILE))
+        name = model or self.model
+        step = self._load_model(name, files.get(MODEL_FILE))
         behavior = self._load_behavior(files)
 
         self.files = files
         self._config = config
         self._behavior = behavior
-        self._model = model
+        self.model = name
+        self._model = step
         self._build_world(config)
         self._place_car(config)
 
@@ -329,7 +332,10 @@ class Simulation:
             width = float(width)
         except (TypeError, ValueError):
             width = 0.12
+        width = max(0.01, min(3.0, width))
         self.lines.append({"points": points, "width": width, "color": str(color)})
+        if len(self.lines) > MAX_LINES:
+            del self.lines[0]
 
     @staticmethod
     def _check_finite(car):

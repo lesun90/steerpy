@@ -4,3 +4,4 @@ __pycache__/
 # Vendored web assets (run scripts/vendor_web_assets.sh to populate)
 assets/vendor/codemirror/
 assets/vendor/pyodide/
+node_modules/

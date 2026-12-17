@@ -23,9 +23,13 @@ The goal is simple: make autonomous driving practice playful, practical, and cen
 - `src/car_models/`: physics model scripts (`kinematic.py`, `bicycle.py`, `ackermann.py`, `drift.py`, `custom.py`)
 - `src/sample_config/`: world/config samples (`world_config.py`, `car_config.py`)
 - `src/core/`: the simulator itself. `simulation.py` runs it without a browser; the rest is the car, road, sensors, terrain, suspension and error reporting
-- `src/runtime/`: Pyodide runtime helper scripts loaded by `index.html`
+- `src/runtime/bridge.py`: what the web page calls; one JSON request in, one JSON reply out
+- `web/`: the page's styles and scripts (plain ES modules, no build step). `main.js` wires the page, `player.js` keeps the clock, `sim-worker.js` runs Python in a background worker
 - `tools/`: desktop utilities (`steerpy_py_ui.py` — native Python viewer with auto-reload, no browser needed)
-- `tests/`: tests for `src/core/`. Run them from the repo root with `python3 -m unittest` (no packages to install)
+- `tests/`: run the Python tests from the repo root with `python3 -m unittest` (no packages to install)
+- `tests/browser/`: uses the real page in Chrome. `cd tests/browser && npm install && npm test`
+
+A new file in `src/` or a renamed one must also be listed in `web/js/python-files.js`. A test checks this.
 
 ## Requirements
 
@@ -59,7 +63,7 @@ python3 -m http.server 8000
 http://localhost:8000/index.html
 ```
 
-5. Wait for `Pyodide Python 3.11 ready` in the in-app console.
+5. Wait for `Python 3.13.2 is ready` in the in-app console.
 6. Tweak `planner.py` and `controller.py`, press run, and make the car do your bidding.
 
 Features:
@@ -143,6 +147,8 @@ Control outputs to write each frame:
   - `front`, `rear`, `left`, `right`, `front_left`, `front_right`
 - `lidar`: LiDAR beam list (`N` beams; runtime-configurable in World Settings via `LiDAR Range` and `LiDAR Beams`)
 
+Turn on `Sensors` in World Settings to see the beams. Your code can read them either way.
+
 ### `world_model`
 
 - `frame_id`, `dt`
@@ -183,6 +189,12 @@ car_init = [-15.0, -10.0, 0.0, 0.0, 0.0]  # optional
 - `print()`/logs not visible:
   - Check the bottom console panel.
   - Ensure your `print` outputs include newline (normal `print(...)` does).
+- "Your code ran for 2 seconds without finishing":
+  - One call took longer than 2 seconds, usually a loop that never ends. SteerPy stopped it and restarted Python. Fix the code and press `Run`.
+- `Running at 0.50×` in the status bar:
+  - Your code needs more than 1/60 s per step. The results are the same, the run only takes longer.
+- `import numpy` or `import cvxpy` takes a few seconds the first time:
+  - Packages are downloaded when your code first imports them.
 - Car not moving:
   - Ensure simulation is not paused.
   - Ensure control mode is `Auto` when testing Python behavior.

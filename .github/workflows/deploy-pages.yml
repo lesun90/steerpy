@@ -34,6 +34,7 @@ jobs:
           mkdir -p _site
           cp index.html _site/
           cp -r src _site/
+          cp -r web _site/
           cp -r assets _site/
           touch _site/.nojekyll
 

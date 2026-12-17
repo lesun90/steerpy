@@ -1,78 +1,62 @@
 # controller.py
 import math
 
-# Speed PID gains
-KP_SPEED = 0.30
+# the pedal
+KP_SPEED = 0.1
 KI_SPEED = 0.02
-KD_SPEED = 0.005
 
-# Steering PID gains
-KP_STEER = 0.50
-KI_STEER = 0.0005
-KD_STEER = 0.0   # see note in steering section - lookahead handles damping instead
+# the wheel
+KP_STEER = 0.5
+KD_STEER = 0.0
+# which dot to aim at, 0 to 14
+LOOKAHEAD = 4
 
-# Lookahead index (which trajectory point to steer toward)
-LOOKAHEAD = 6
+DT = 1 / 60  # seconds per step
 
-# State (persists between calls)
-speed_integral = 0.0
-previous_speed_error = 0.0
-steer_integral = 0.0
-previous_steer_error = 0.0
+# what the driver remembers
+too_slow_sum = 0.0
+last_left = 0.0
 
 
-def clamp(value, low, high):
-    return max(low, min(high, value))
+def pedal(car, target_speed):
+    global too_slow_sum
+    too_slow = target_speed - car.speed
+    too_slow_sum += too_slow * DT
+
+    p = KP_SPEED * too_slow
+    i = KI_SPEED * too_slow_sum
+    return p + i
 
 
-def speed_pid(target_speed, current_speed, dt):
-    global speed_integral, previous_speed_error
+def wheel(car, x, y):
+    global last_left
+    left = how_far_left(car, x, y)
+    change = (left - last_left) / DT
+    last_left = left
 
-    error = target_speed - current_speed
-
-    speed_integral += error * dt
-    speed_integral = clamp(speed_integral, -5.0, 5.0)
-
-    derivative = (error - previous_speed_error) / dt
-    previous_speed_error = error
-
-    accel_cmd = KP_SPEED * error + KI_SPEED * speed_integral + KD_SPEED * derivative
-    return clamp(accel_cmd, -1.0, 1.0)
+    p = KP_STEER * left
+    d = KD_STEER * change
+    # a minus turns the wheel left
+    return -(p + d)
 
 
-def steering_pid(car, trajectory, dt):
-    global steer_integral, previous_steer_error
-
-    lookahead_idx = min(LOOKAHEAD, len(trajectory) - 1)
-    target_x, target_y, _ = trajectory[lookahead_idx]
-
-    heading_rad = math.radians(car.angle)
-    heading_x = math.cos(heading_rad)
-    heading_y = math.sin(heading_rad)
-
-    dx = target_x - car.x
-    dy = target_y - car.y
-
-    # Positive = target is to the left of the car's heading
-    lateral_error = heading_x * dy - heading_y * dx
-
-    steer_integral += lateral_error * dt
-    steer_integral = clamp(steer_integral, -10.0, 10.0)
-
-    derivative = (lateral_error - previous_steer_error) / dt
-    previous_steer_error = lateral_error
-
-    steer_cmd = KP_STEER * lateral_error + KI_STEER * steer_integral + KD_STEER * derivative
-    return clamp(-steer_cmd, -1.0, 1.0)
+def how_far_left(car, x, y):
+    # meters to the left of the car,
+    # below 0: to the right
+    dx = x - car.x
+    dy = y - car.y
+    angle = math.radians(car.angle)
+    return math.cos(angle) * dy - math.sin(angle) * dx
 
 
 def controller(car, trajectory):
     if not trajectory:
+        # no dots: touch nothing
         return [0.0, 0.0]
 
-    dt = 1.0 / 60.0
-    _, _, target_speed = trajectory[0]
+    # a dot is (x, y, speed)
+    x, y, target_speed = trajectory[LOOKAHEAD]
+    # show which dot we aim at
+    drawLine([(car.x, car.y), (x, y)], 0.2, "orange")
 
-    accel_cmd = speed_pid(target_speed, car.speed, dt)
-    steer_cmd = steering_pid(car, trajectory, dt)
-    return [accel_cmd, steer_cmd]
+    return [pedal(car, target_speed), wheel(car, x, y)]

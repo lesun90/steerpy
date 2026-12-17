@@ -1,24 +1,15 @@
 # planner.py
 
-def planner(car, world_model=None):
-    if world_model is None:
-        return []
+TARGET_SPEED = 5.0  # meters per second
+POINTS = 15         # how many dots
 
-    path = world_model.road_data.get("path", [])
-    if not path:
-        return []
 
-    closest_i = min(
-        range(len(path)),
-        key=lambda i: (path[i][0] - car.x) ** 2 + (path[i][1] - car.y) ** 2,
-    )
+def planner(car, world_model):
+    # the middle of the road, from
+    # the point nearest to the car
+    path = world_model.road_data["path"]
 
     trajectory = []
-    horizon = 50
-    for step in range(horizon):
-        idx = (closest_i + step) % len(path)
-        x, y = path[idx]
-        target_speed = 5.0
-        trajectory.append((x, y, target_speed))
-
+    for x, y in path[:POINTS]:
+        trajectory.append((x, y, TARGET_SPEED))
     return trajectory

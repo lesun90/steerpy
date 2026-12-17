@@ -99,7 +99,7 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 
 A lesson is a folder in `lessons/` named after its id:
 
-- `world_config.py`, `planner.py`, `controller.py`: copied from the post's code blocks
+- `world_config.py`, `planner.py`, `controller.py`: copied from the post's code blocks. A file that the post does not show is a copy of the sandbox's own.
 - `manifest.json`:
   - `title` and `model` (car model)
   - `expect`: one sentence on what the reader will see

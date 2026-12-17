@@ -286,6 +286,44 @@ const flows = {
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
   },
 
+  /** The plots keep the run before as a faint line, to compare with. */
+  async compare(reader) {
+    const before = () => reader.page.evaluate(() => {
+      const { before } = window.steerpy.player;
+      const label = document.querySelector('.plot .before');
+      return { seconds: (before?.length ?? 0) / 60, speed: before?.at(-1)[1], label: label.checkVisibility() };
+    });
+    const restarted = () => reader.until(() => window.steerpy.player.state.time < 0.5);
+    await reader.without3D();
+    await reader.open();
+    await reader.write({ 'controller.py': controller('return [0.5, 0]') });
+    await reader.click('#restart');
+    await reader.until(() => window.steerpy.player.state.time > 2);
+    assert.equal((await before()).label, false, 'nothing to compare the first run with');
+
+    await reader.write({ 'controller.py': controller('return [0.1, 0]') });
+    await reader.click('#restart');
+    await restarted();
+    await reader.until(() => !document.querySelector('.plot .before').hidden);
+    const first = await before();
+    assert(first.seconds > 2 && first.speed > 8, JSON.stringify(first));
+    assert.equal(first.label, true);
+
+    // a second press right away keeps it, and so does Run
+    await reader.click('#restart');
+    await reader.until(() => window.steerpy.player.state.time > 0.3);
+    await reader.click('#run');
+    await reader.until(() => window.steerpy.player.state.time > 1.5);
+    assert.deepEqual(await before(), first);
+
+    await reader.click('#restart');
+    await restarted();
+    assert((await before()).speed < 3, 'now it is the slow run');
+    await reader.click('#reset');
+    await reader.until(() => document.querySelector('.plot .before').hidden);
+    assert.equal((await before()).seconds, 0);
+  },
+
   async lessons(reader) {
     const { page } = reader;
     const keys = () => page.evaluate(() => Object.keys(localStorage).filter(key => key !== 'steerpy.show3d').sort());

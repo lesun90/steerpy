@@ -236,6 +236,9 @@ select, dialog input:not([type=checkbox]) {
 .legend .offset { border-color: var(--bad); }
 .plot canvas { display: block; width: 100%; height: clamp(84px, 13.5vh, 124px); }
 .plot h2 i { width: 14px; border-top: 2px dashed var(--ink); }
+.plot .before { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-weight: 400; letter-spacing: 0; text-transform: none; }
+.plot .before i { border-top: 1.5px solid #8f8b7b; }
+.plot .before[hidden] { display: none; }
 
 .switch { display: none; }
 
@@ -278,6 +281,7 @@ dialog .button { margin-top: 6px; }
   #editPath { flex: none; }
   .top-view { min-height: 0; }
   .plot canvas { height: 96px; }
+  .plot .before span, .plot h2:has(.before:not([hidden])) .unit { display: none; }
   #bigView { position: fixed; inset: 18px; }
   .try p { display: none; }
   .try summary { float: left; margin: 3px 10px 0 0; }

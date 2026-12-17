@@ -167,12 +167,12 @@
       <div class="legend"><span><i class="reference"></i>ref</span><span><i class="planned"></i>planner</span><span><i></i>driven</span><span><i class="offset"></i>error</span></div>
     </section>
     <section class="card plot">
-      <h2>SPEED <span class="unit">m/s</span><span class="value" id="speedValue"></span><i id="targetKey" title="Dashed: target speed" hidden></i></h2>
-      <canvas id="speedPlot" role="img" aria-label="Speed over the last 20 seconds. The dashed line is the target."></canvas>
+      <h2>SPEED <span class="unit">m/s</span><span class="before" title="The faint line: the run before this one, at the same time since its start" hidden><i></i><span>before</span></span><span class="value" id="speedValue"></span><i id="targetKey" title="Dashed: target speed" hidden></i></h2>
+      <canvas id="speedPlot" role="img" aria-label="Speed over the last 20 seconds. The dashed line is the target, the faint line is the run before."></canvas>
     </section>
     <section class="card plot">
-      <h2>STEERING <span class="unit">deg</span><span class="value" id="steerValue"></span></h2>
-      <canvas id="steerPlot" role="img" aria-label="Steering angle over the last 20 seconds. Positive is right."></canvas>
+      <h2>STEERING <span class="unit">deg</span><span class="before" title="The faint line: the run before this one, at the same time since its start" hidden><i></i><span>before</span></span><span class="value" id="steerValue"></span></h2>
+      <canvas id="steerPlot" role="img" aria-label="Steering angle over the last 20 seconds. Positive is right. The faint line is the run before."></canvas>
     </section>
   </div>
 

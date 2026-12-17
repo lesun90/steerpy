@@ -13,6 +13,8 @@ const SETTINGS = { accel_force: 12, friction: 0.16, lidar_beams: 72, lidar_range
 const BEHAVIOR = ['planner.py', 'controller.py', 'simulate_one_step.py'];
 
 export const HISTORY_S = 20;
+const RECORD_S = 120;          // of each run, to compare the next one with
+const SHORT_RUN_S = 1;         // too short to compare with, such as a second press of Restart run
 
 export class Player {
   /** on: {change(), error({file, line, message}), stopped(reason), progress(share), world()} */
@@ -39,6 +41,8 @@ export class Player {
     this.model = 'kinematic';
     this.trail = [];             // [x, y, heading], ten per second
     this.history = [];           // [time, speed, steer angle, target speed or null]
+    this.record = [];            // the same, from the start of this run
+    this.before = null;          // the record of the run before this one
     this.speed = 1;              // simulated time / time asked for
     this.stepMs = 0;             // what one step takes Python
 
@@ -110,7 +114,9 @@ export class Player {
     this.timeScale = 1;
     this.customized = false;
     this.setPaused(false);
-    return this.start(files, model, {});
+    const worked = await this.start(files, model, {});
+    this.before = null;
+    return worked;
   }
 
   /** settings: any of accel_force, friction, lidar_beams, lidar_range, limits */
@@ -201,8 +207,10 @@ export class Player {
   }
 
   _newRun() {
+    if (this.record.length * DT >= SHORT_RUN_S) this.before = this.record;
     this.trail = [];
     this.history = [];
+    this.record = [];
     this._due = 0;
   }
 
@@ -214,7 +222,9 @@ export class Player {
     if (!reply) return;
 
     for (const [time, speed, steer, target, x, y, heading] of reply.samples) {
-      this.history.push([time, speed, steer, target]);
+      const row = [time, speed, steer, target];
+      this.history.push(row);
+      if (time <= RECORD_S) this.record.push(row);
       if (Math.round(time / DT) % TRAIL_EVERY === 0) this.trail.push([x, y, heading]);
     }
     if (this.trail.length > TRAIL_POINTS) this.trail.splice(0, this.trail.length - TRAIL_POINTS);

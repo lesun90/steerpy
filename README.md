@@ -77,7 +77,7 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 
 1. Edit code in one of the tabs.
 2. Press `Run` (or `Ctrl+S`). This applies all changed files at once. The car keeps going from where it is, unless you changed `world_config.py`, which moves it back to the start.
-3. Watch the 3D view, the top view and the plots.
+3. Watch the 3D view, the top view and the plots. After a restart, a faint line on both plots shows the run before, at the same time since its start, so that you can compare the two.
 4. Repeat fast: tweak, run, observe, improve.
 
 `Ctrl+S` saves your code in this browser, and a track you choose is saved at once. In a lesson, `Run` saves too. `Reset all` puts back the original code, path and settings.
@@ -103,7 +103,7 @@ A lesson is a folder in `lessons/` named after its id:
 - `manifest.json`:
   - `title` and `model` (car model)
   - `expect`: one sentence on what the reader will see
-  - `try` (optional): values for the reader to try. Each has `file`, `name`, `value` and `effect`, and the page shows it as a button. A test checks that the name is in the file.
+  - `try` (optional): values for the reader to try. Each has `file`, `name`, `value` and `effect`, and the page shows it as a button. `effect` says what to watch, such as `watch when it leaves the road`, and not the result, so that the reader can guess first. A test checks that the name is in the file.
 
 To add one, also put `steerpy_lesson: <id>` in the post's front matter, which shows the "Open in SteerPy" button. In the blog repo, `python3 scripts/check_lessons.py` fails when a lesson and its post differ.
 

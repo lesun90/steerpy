@@ -1,4 +1,4 @@
-// The speed and steering plots: the last 20 seconds, with a readout under the pointer.
+// The speed and steering plots: the last 20 seconds, the same seconds of the run before, and a readout under the pointer.
 import { $, clamp, fitCanvas } from './dom.js';
 import { DT, HISTORY_S } from './player.js';
 
@@ -14,32 +14,35 @@ export function initPlots() {
   }
 }
 
-export function drawPlots({ state, limits, history }) {
+export function drawPlots({ state, limits, history, before }) {
   if (!state) return;
   const target = state.target_speed;
   $('speedValue').textContent = state.speed.toFixed(2) + (target === null ? '' : ` / ${target.toFixed(1)}`);
   $('targetKey').hidden = target === null;
   $('steerValue').textContent = state.steer_angle_deg.toFixed(1) + '°';
 
-  const speeds = history.flatMap(([, speed, , wanted]) => [speed, wanted ?? 0]);
+  const start = Math.max(0, (history.at(-1)?.[0] ?? 0) - HISTORY_S);
+  const earlier = (before ?? []).slice(Math.floor(start / DT), Math.round((start + HISTORY_S) / DT));
+  for (const key of document.querySelectorAll('.plot .before')) key.hidden = !earlier.length;
+
+  const speeds = history.flatMap(([, speed, , wanted]) => [speed, wanted ?? 0]).concat(earlier.map(row => row[1]));
   const top = nextAbove(Math.max(3.9, ...speeds));
   const bottom = Math.min(0, ...speeds) < -0.2 ? -nextAbove(-Math.min(...speeds)) : 0;
-  draw('speedPlot', history, 1, bottom, top, 3);
+  draw('speedPlot', { history, earlier, start }, 1, bottom, top, 3);
 
   const turn = Math.max(-limits.min_steering_angle_deg, limits.max_steering_angle_deg, 1);
-  draw('steerPlot', history, 2, -turn, turn);
+  draw('steerPlot', { history, earlier, start }, 2, -turn, turn);
 }
 
 const nextAbove = value => TOPS.find(top => top >= value) ?? Math.ceil(value);
 
 /** column: what to plot from each row of [time, speed, steer, target]. dashed: a column to show as a dashed line. */
-function draw(id, history, column, low, high, dashed) {
+function draw(id, { history, earlier, start }, column, low, high, dashed) {
   const canvas = fitCanvas($(id));
   if (!canvas) return;
   const { ctx, width, height } = canvas;
   const bottom = height - (height > 90 ? AXIS : 4);
   const right = width - RIGHT;
-  const start = Math.max(0, (history.at(-1)?.[0] ?? 0) - HISTORY_S);
   const toX = time => LEFT + (time - start) / HISTORY_S * (right - LEFT);
   const toY = value => TOP + (high - clamp(value, low, high)) / (high - low) * (bottom - TOP);
   ctx.font = '12px "IBM Plex Mono", monospace';
@@ -61,6 +64,10 @@ function draw(id, history, column, low, high, dashed) {
     ctx.fillText(`${Math.round(start + HISTORY_S)} s`, right, height - 3);
   }
 
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#8f8b7b';
+  ctx.lineWidth = 1.5;
+  line(ctx, earlier.map(row => [toX(row[0]), toY(row[column])]));
   if (dashed) {
     ctx.setLineDash([5, 4]);
     ctx.strokeStyle = '#2a2b29';
@@ -70,7 +77,6 @@ function draw(id, history, column, low, high, dashed) {
   }
   ctx.strokeStyle = '#c2500f';
   ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
   line(ctx, history.map(row => [toX(row[0]), toY(row[column])]));
 
   if (pointer[id] === undefined || !history.length) return;

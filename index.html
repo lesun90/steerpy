@@ -9,7 +9,7 @@
 <meta name="keywords" content="autonomous driving, self-driving simulator, robotics learning, path planning, motion planning, control systems, python simulator, browser simulator">
 <meta name="author" content="SteerPy author">
 <meta name="robots" content="index, follow, max-image-preview:large">
-<meta name="theme-color" content="#0a0c10">
+<meta name="theme-color" content="#EBE5D4">
 <link rel="canonical" href="/index.html">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="shortcut icon" href="assets/favicon.svg">
@@ -36,518 +36,228 @@
 }
 </script>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="web/vendor/ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="web/css/tokens.css">
 <link rel="stylesheet" href="web/css/app.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./web/vendor/three/three.module.js",
+    "three/addons/": "./web/vendor/three/addons/"
+  }
+}
+</script>
 <script type="module" src="web/js/main.js"></script>
 </head>
 
 <body>
-  <div class="header">
-    <div class="logo">SteerPy 1.0 <span>sim</span></div>
-    <div class="hdivider"></div>
-    <div class="header-sub">World playground</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="iconPlay" viewBox="0 0 16 16"><path d="M3 1.5v13l11-6.5z"/></symbol>
+  <symbol id="iconPause" viewBox="0 0 16 16"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></symbol>
+  <symbol id="iconStep" viewBox="0 0 16 16"><path d="M2 2v12l8-6zM11 2h3v12h-3z"/></symbol>
+  <symbol id="iconRestart" viewBox="0 0 16 16"><path d="M8 2.5V0L3.5 3.7 8 7.4V4.6a4 4 0 1 1-4 4H2a6 6 0 1 0 6-6.1z"/></symbol>
+  <symbol id="iconWarning" viewBox="0 0 16 16"><path d="M8 1 0 15h16zM7 6h2v5H7zM7 12h2v2H7z"/></symbol>
+  <symbol id="iconLoading" viewBox="0 0 16 16"><path d="M7 1h2v5H7zM7 10h2v5H7zM1 7h5v2H1zM10 7h5v2h-5z"/></symbol>
+  <symbol id="iconEnlarge" viewBox="0 0 16 16"><path d="M1 1h6v2H4.4l3 3L6 7.4l-3-3V7H1zM15 15H9v-2h2.6l-3-3L10 8.6l3 3V9h2z"/></symbol>
+</svg>
 
-    <div class="status-bar">
-      <a class="repo-link" href="https://github.com/lesun90/steerpy" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <div class="status-item"><span id="pyDot" class="dot loading"></span><span>Pyodide</span> <span class="status-val" id="pyStatus">Loading…</span></div>
-      <div class="status-item"><span>FPS</span> <span class="status-val" id="fpsEl">0</span></div>
-      <div class="status-item"><span>Frame</span> <span class="status-val" id="frameEl">0</span></div>
-      <div class="status-item"><span>Time</span> <span class="status-val" id="timeEl">0.0s</span></div>
-      <div class="status-item" id="slowItem" title="Your code needs more time than the simulation has. The time step stays 1/60 s, so the run just takes longer." hidden><span>Running at</span> <span class="status-val" id="slowEl"></span></div>
+<div id="app" data-view="drive">
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <header class="head">
+    <h1>STEERPY <b aria-hidden="true">//</b> <span id="title">Sandbox</span><span id="edited" role="status" hidden>Edited</span></h1>
+    <a id="post" href="https://work.withduong.com/posts/" target="_blank" rel="noopener">Read the posts</a>
+    <button id="openSettings">Settings</button>
+  </header>
+
+  <section class="code card" aria-label="Code">
+    <details class="try" id="try" open hidden>
+      <summary id="tryTitle">Try this</summary>
+      <p id="expect"></p>
+      <div id="suggestions"></div>
+    </details>
+    <div class="files">
+      <div id="tabs" role="tablist" aria-label="Files"></div>
+      <details class="more" id="more">
+        <summary>More</summary>
+        <div>
+          <span id="moreFiles"></span>
+          <button id="importFile" disabled>Import<small>Load a file into <span class="active-file"></span></small></button>
+          <button id="exportFile" disabled>Export<small>Save <span class="active-file"></span> to your computer</small></button>
+          <button id="resetFile" disabled>Reset one file<small>Put back only <span class="active-file"></span></small></button>
+        </div>
+      </details>
     </div>
-  </div>
-
-  <section class="lesson-bar" id="lessonBar" aria-label="Lesson" hidden>
-    <strong id="lessonTitle"></strong>
-    <span id="lessonExpect"></span>
-    <span class="lesson-actions" id="lessonActions">
-      <span class="lesson-state" id="lessonState" role="status"></span>
-      <button class="btn btn-ghost" id="btnLessonReset" title="Put back the post's code, world and settings, and start again" disabled>Reset to lesson</button>
-      <a id="lessonPost" target="_blank" rel="noopener">Read the post</a>
-      <a href="./">My sandbox</a>
-    </span>
+    <div id="editor" role="tabpanel" aria-label="Code editor">
+      <pre id="lineNumbers" aria-hidden="true"></pre>
+      <textarea id="source" aria-label="Code editor" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
+    </div>
+    <div class="error" id="error" role="alert" hidden>
+      <b id="errorPlace"></b><code id="errorMessage"></code>
+      <button class="link" id="goToLine">Go to line</button>
+    </div>
+    <div class="actions">
+      <button class="button main" id="run" disabled><svg class="icon"><use href="#iconPlay"/></svg>Run</button>
+      <button class="button" id="reset" title="Put back the original code, path and settings" disabled>Reset all</button>
+      <span class="hint" id="saveHint">Ctrl+S saves and runs</span>
+      <button class="link" id="openLog">Log</button>
+    </div>
   </section>
 
-  <div class="workspace">
-    <!-- LEFT PANEL -->
-    <div class="code-panel" id="codePanel">
-      <div class="tabs">
-        <div class="tab active" data-pane="paneUpdate">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M8 17l-5-5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 7l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          simulate_one_step.py
-        </div>
-        <div class="tab" data-pane="panePlanner">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M3 7h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M14 7h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7" r="2" stroke="currentColor" stroke-width="2"/><path d="M3 17h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 17h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="2"/></svg>
-          planner.py
-        </div>
-        <div class="tab" data-pane="paneController">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M4 12h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 7l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 7l-5 5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          controller.py
-        </div>
-        <div class="tab" data-pane="paneModel">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.73Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-          car_models.py
-        </div>
-        <div class="tab" data-pane="paneCfg">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.2 7.2l2.8 2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 14l2.8 2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.2 16.8L7 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 10l2.8-2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/></svg>
-          car_config.py
-        </div>
-        <div class="tab" data-pane="paneWorld">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 21s8-4 8-10a8 8 0 1 0-16 0c0 6 8 10 8 10Z" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="11" r="3" stroke="currentColor" stroke-width="2"/></svg>
-          world_config.py
-        </div>
+  <section id="stage" tabindex="0" aria-label="3D view. Drag or use the arrow keys to look around, scroll or press plus and minus to zoom.">
+    <div class="status" id="status" role="status"></div>
+    <div id="viewHint">Drag to look around, scroll to zoom</div>
+
+    <div class="card" id="loading">
+      <b id="loadingTitle">Loading SteerPy</b>
+      <svg viewBox="0 0 300 120" aria-hidden="true"><path d="M10 104H290"/><circle cx="84" cy="82" r="22"/><circle cx="84" cy="82" r="9"/><circle cx="216" cy="82" r="22"/><circle cx="216" cy="82" r="9"/><path d="M256 74V44L196 40 178 10H62V74M62 72H66L76 40H96L112 78H188L202 40H228L244 72 256 74"/><path d="M72 18H98V36H72ZM106 18H134V36H106ZM142 18H172L182 36H142ZM60 5H176M72 5V10M120 5V10M166 5V10"/><path d="M62 34H50V62H62"/><path class="spring" d="M79 58 89 54 79 50 89 46 79 42"/><path class="spring" d="M211 58 221 54 211 50 221 46 211 42"/></svg>
+      <progress id="loadingBar" max="1" value="0" aria-labelledby="loadingTitle"></progress>
+      <p id="loadingText">The first visit downloads about 5 MB.</p>
+    </div>
+
+    <div class="card" id="stopped" hidden>
+      <b id="stoppedTitle"></b>
+      <p id="stoppedText"></p>
+      <button class="button" id="runAgain">Run again</button>
+    </div>
+
+    <div class="card" id="bigView" role="region" aria-labelledby="bigTitle" hidden>
+      <h2><span id="bigTitle"></span><button class="button small edit-only" id="cancelEdit">Cancel</button><button class="button small" id="closeBig">Done</button></h2>
+      <div class="canvas-area" id="bigArea">
+        <canvas id="bigCanvas" aria-hidden="true"></canvas>
+        <div id="handles"></div>
       </div>
-
-      <!-- update -->
-      <div class="pane" id="paneUpdate">
-        <div class="pane-bar">
-          <span class="pill-cyan">LIVE</span>
-          <span>Update controller logic (meters)</span>
-        </div>
-
-        <div class="editor-wrap">
-          <div class="line-nums" id="lnUpdate"></div>
-          <textarea class="editor" id="editor" spellcheck="false" disabled></textarea>
-          <div id="loadOverlay">
-            <div class="spinner"></div>
-            <div id="loadTxt">Loading…</div>
-            <div class="load-sub">Pyodide runtime + simulator bindings</div>
-          </div>
-        </div>
-
-        <div class="error-bar" id="errBar" style="display:none"></div>
-
-        <div class="action-bar">
-          <button class="btn btn-cyan" id="btnRun" disabled>▶ Run</button>
-          <button class="btn btn-ghost" id="btnReset" disabled>↺ Reset</button>
-          <button class="btn btn-ghost" id="btnImportUpdate" disabled>📂 Import</button>
-          <button class="btn btn-ghost" id="btnExportUpdate" disabled>💾 Export</button>
-          <div class="kbd-hint">Shortcut: <span class="kbd">Ctrl</span> <span class="kbd">Enter</span></div>
-        </div>
-      </div>
-
-      <!-- planner -->
-      <div class="pane" id="panePlanner" hidden>
-        <div class="pane-bar">
-          <span class="pill-cyan">PLANNER</span>
-          <span>Path generation logic (meters)</span>
-        </div>
-
-        <div class="editor-wrap">
-          <div class="line-nums" id="lnPlanner"></div>
-          <textarea class="editor" id="plannerEditor" spellcheck="false" disabled></textarea>
-        </div>
-
-        <div class="error-bar" id="plannerErrBar" style="display:none"></div>
-
-        <div class="action-bar">
-          <button class="btn btn-cyan" id="btnRunPlanner" disabled>▶ Run</button>
-          <button class="btn btn-ghost" id="btnResetPlanner" disabled>↺ Reset</button>
-          <button class="btn btn-ghost" id="btnImportPlanner" disabled>📂 Import</button>
-          <button class="btn btn-ghost" id="btnExportPlanner" disabled>💾 Export</button>
-          <div class="kbd-hint">Shortcut: <span class="kbd">Ctrl</span> <span class="kbd">Enter</span></div>
-        </div>
-      </div>
-
-      <!-- controller -->
-      <div class="pane" id="paneController" hidden>
-        <div class="pane-bar">
-          <span class="pill-cyan">CONTROLLER</span>
-          <span>Steering/acceleration control logic (meters)</span>
-        </div>
-
-        <div class="editor-wrap">
-          <div class="line-nums" id="lnController"></div>
-          <textarea class="editor" id="controllerEditor" spellcheck="false" disabled></textarea>
-        </div>
-
-        <div class="error-bar" id="controllerErrBar" style="display:none"></div>
-
-        <div class="action-bar">
-          <button class="btn btn-cyan" id="btnRunController" disabled>▶ Run</button>
-          <button class="btn btn-ghost" id="btnResetController" disabled>↺ Reset</button>
-          <button class="btn btn-ghost" id="btnImportController" disabled>📂 Import</button>
-          <button class="btn btn-ghost" id="btnExportController" disabled>💾 Export</button>
-          <div class="kbd-hint">Shortcut: <span class="kbd">Ctrl</span> <span class="kbd">Enter</span></div>
-        </div>
-      </div>
-
-      <!-- car_models -->
-      <div class="pane" id="paneModel" hidden>
-        <div class="pane-bar">
-          <span class="pill">PHYSICS</span>
-          <span>Edit and apply per-model step(state, dt) dynamics</span>
-        </div>
-
-        <div class="model-chips-row" id="modelChipsRow"></div>
-        <div class="model-desc" id="modelDesc"></div>
-
-        <div class="editor-wrap">
-          <div class="line-nums" id="lnModel"></div>
-          <textarea class="editor" id="modelEditor" spellcheck="false" disabled></textarea>
-        </div>
-
-        <div class="error-bar" id="modelErrBar" style="display:none"></div>
-
-        <div class="action-bar">
-          <button class="btn btn-violet" id="btnRunModel" disabled>⚙ Apply Model</button>
-          <button class="btn btn-ghost" id="btnResetModel">↺ Reset Model</button>
-          <button class="btn btn-ghost" id="btnImportModel" disabled>📂 Import</button>
-          <div class="kbd-hint">Shortcut: <span class="kbd">Ctrl</span> <span class="kbd">Shift</span> <span class="kbd">Enter</span></div>
-        </div>
-      </div>
-
-      <!-- car_config -->
-      <div class="pane" id="paneCfg" hidden>
-        <div class="pane-bar">
-          <span class="pill" style="color:#fde68a;border-color:rgba(250,204,21,.35);background:rgba(250,204,21,.12)">CONFIG</span>
-          <span>Vehicle parameter limits shared with car_models.py</span>
-        </div>
-
-        <div class="model-desc" id="cfgDesc">Define car_config dict. Values are in meters / m/s / m/s² / deg / deg/s.</div>
-
-        <div class="editor-wrap">
-          <div class="line-nums" id="lnCfg"></div>
-          <textarea class="editor" id="cfgEditor" spellcheck="false" disabled></textarea>
-        </div>
-
-        <div class="error-bar" id="cfgErrBar" style="display:none"></div>
-
-        <div class="action-bar">
-          <button class="btn btn-ghost" id="btnApplyCfg" disabled>⚙ Apply Config</button>
-          <button class="btn btn-ghost" id="btnImportCfg" disabled>📂 Import</button>
-          <button class="btn btn-ghost" id="btnExportCfg" disabled>💾 Export</button>
-          <button class="btn btn-ghost" id="btnResetCfg">↺ Pull From UI</button>
-          <div class="kbd-hint">Shortcut: <span class="kbd">Ctrl</span> <span class="kbd">Alt</span> <span class="kbd">Shift</span> <span class="kbd">Enter</span></div>
-        </div>
-      </div>
-
-      <!-- world_config -->
-      <div class="pane" id="paneWorld" hidden>
-        <div class="pane-bar">
-          <span class="pill" style="color:#86efac;border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.12)">WORLD</span>
-          <span>Waypoints + obstacles (meters)</span>
-        </div>
-
-        <div class="model-chips-row" id="worldTabsRow">
-          <div class="chip active" data-worldtab="code">Code</div>
-          <div class="chip" data-worldtab="random">Random</div>
-        </div>
-        <div class="model-desc" id="worldDesc"></div>
-
-        <div class="world-random-wrap" id="worldRandomWrap">
-          <div class="world-random-grid">
-            <div class="field">
-              <label>Obstacles Min</label>
-              <input class="num-input" type="number" id="randObsMin" min="0" max="60" step="1" value="10" inputmode="numeric">
-            </div>
-            <div class="field">
-              <label>Obstacles Max</label>
-              <input class="num-input" type="number" id="randObsMax" min="0" max="60" step="1" value="10" inputmode="numeric">
-            </div>
-            <div class="field">
-              <label>Obs Size Min (m)</label>
-              <input class="num-input" type="number" id="randObsSizeMin" min="1" max="20" step="0.2" value="0.5" inputmode="decimal">
-            </div>
-            <div class="field">
-              <label>Obs Size Max (m)</label>
-              <input class="num-input" type="number" id="randObsSizeMax" min="1" max="20" step="0.2" value="1.0" inputmode="decimal">
-            </div>
-            <div class="field">
-              <label>Road Length Min (m)</label>
-              <input class="num-input" type="number" id="randRoadLenMin" min="20" max="400" step="1" value="100" inputmode="decimal">
-            </div>
-            <div class="field">
-              <label>Road Length Max (m)</label>
-              <input class="num-input" type="number" id="randRoadLenMax" min="20" max="400" step="1" value="150" inputmode="decimal">
-            </div>
-            <div class="field">
-              <label>Road Width Min (m)</label>
-              <input class="num-input" type="number" id="randRoadWidthMin" min="4" max="30" step="0.2" value="7.0" inputmode="decimal">
-            </div>
-            <div class="field">
-              <label>Road Width Max (m)</label>
-              <input class="num-input" type="number" id="randRoadWidthMax" min="4" max="30" step="0.2" value="12.0" inputmode="decimal">
-            </div>
-          </div>
-          <div class="world-random-actions">
-            <button class="btn btn-ghost" id="btnGenerateRandomWorld" disabled>🎲 Generate Random World</button>
-            <span class="world-random-note">Writes world_config.py and applies immediately.</span>
-          </div>
-        </div>
-
-        <div class="editor-wrap" id="worldEditorWrap">
-          <div class="line-nums" id="lnWorld"></div>
-          <textarea class="editor" id="worldEditor" spellcheck="false" disabled></textarea>
-        </div>
-
-        <div class="error-bar" id="worldErrorBar" style="display:none"></div>
-
-        <div class="action-bar">
-          <button class="btn btn-ghost" id="btnApplyWorld" disabled>🗺 Apply World</button>
-          <button class="btn btn-ghost" id="btnImportWorld" disabled>📂 Import</button>
-          <button class="btn btn-ghost" id="btnExportWorld" disabled>💾 Export</button>
-          <button class="btn btn-ghost" id="btnResetWorld">↺ Reset World</button>
-          <div class="kbd-hint">Shortcut: <span class="kbd">Ctrl</span> <span class="kbd">Alt</span> <span class="kbd">Enter</span></div>
-        </div>
+      <div class="big-bar">
+        <p id="bigText" aria-live="polite"></p>
+        <button class="button small edit-only" id="addPoint">Add point</button>
+        <button class="button small edit-only" id="removePoint">Remove point</button>
+        <button class="button small edit-only" id="undoPoint">Undo</button>
       </div>
     </div>
 
-    <div class="splitter" id="splitter"></div>
+    <div id="toast" role="status" hidden><span id="toastText"></span><button class="link" id="undo">Undo</button></div>
+  </section>
 
-    <!-- RIGHT PANEL -->
-    <div class="viz-panel">
-      <div class="canvas-wrap">
-        <div class="sim-controls">
-          <button class="gear" id="btnGear" title="World settings">
-            ⚙ <span>World</span>
-          </button>
-          <button class="gear" id="btnPauseFloat" title="Pause or resume simulation">
-            ⏸ <span>Pause</span>
-          </button>
-          <button class="gear" id="btnStepFloat" title="Advance simulation by one step">
-            ⏭ <span>1 Step</span>
-          </button>
-          <button class="gear" id="btnRestartScenario" title="Restart scenario from world_config.py" disabled>
-            ↻ <span>Restart</span>
-          </button>
-          <button class="gear" id="btnControlMode" title="Switch control mode">
-            🤖 <span>Mode: Auto</span>
-          </button>
-          <button class="gear" id="btnViewMode" title="Toggle camera view mode">
-            🧭 <span>View: Free</span>
-          </button>
-        </div>
-
-        <div class="drawer" id="drawer">
-          <div class="drawer-head">
-            <div class="drawer-title">World Settings</div>
-            <button class="drawer-close" id="btnDrawerClose">Close</button>
-          </div>
-          <div class="drawer-body">
-            <div class="grp">
-              <h4>Simulation</h4>
-              <div class="row">
-                <label>Pause</label>
-                <div class="row-actions">
-                  <button class="btn btn-ghost" id="btnPause" style="padding:6px 10px;">⏸ Pause</button>
-                  <button class="btn btn-ghost" id="btnStep" style="padding:6px 10px;">⏭ 1 Step</button>
-                </div>
-              </div>
-              <div class="row">
-                <label>Time scale</label>
-                <input class="num-input" type="number" id="timeScale" min="0.2" max="2.5" value="1" step="0.1" inputmode="decimal">
-                <div class="small"><span id="timeScaleVal">1.0</span>x</div>
-              </div>
-            </div>
-
-            <div class="grp">
-              <h4>Physics</h4>
-              <div class="row">
-                <label>Friction</label>
-                <input class="num-input" type="number" id="friction" min="0" max="0.8" value="0.16" step="0.01" inputmode="decimal">
-                <div class="small" id="frictionVal">0.16</div>
-              </div>
-              <div class="row">
-                <label>Accel (m/s²)</label>
-                <input class="num-input" type="number" id="accel" min="0" max="12" value="12" step="0.2" inputmode="decimal">
-                <div class="small" id="accelVal">12.0</div>
-              </div>
-            </div>
-
-            <div class="grp">
-              <h4>Vehicle</h4>
-              <div class="row">
-                <label>Length (m)</label>
-                <input class="num-input" type="number" id="vehLength" min="2.8" max="8.0" value="4.5" step="0.1" inputmode="decimal">
-                <div class="small" id="vehLengthVal">4.5</div>
-              </div>
-              <div class="row">
-                <label>Width (m)</label>
-                <input class="num-input" type="number" id="vehWidth" min="1.4" max="3.2" value="2.0" step="0.05" inputmode="decimal">
-                <div class="small" id="vehWidthVal">2.00</div>
-              </div>
-              <div class="row">
-                <label>Wheelbase (m)</label>
-                <input class="num-input" type="number" id="vehWheelbase" min="1.2" max="4.1" value="2.8" step="0.05" inputmode="decimal">
-                <div class="small" id="vehWheelbaseVal">2.80</div>
-              </div>
-              <div class="row">
-                <label>Min speed (m/s)</label>
-                <input class="num-input" type="number" id="cfgMinSpeed" min="-20" max="20" value="-2" step="0.5" inputmode="decimal">
-                <div class="small" id="cfgMinSpeedVal">-2.0</div>
-              </div>
-              <div class="row">
-                <label>Max speed (m/s)</label>
-                <input class="num-input" type="number" id="cfgMaxSpeed" min="1" max="60" value="10" step="0.5" inputmode="decimal">
-                <div class="small" id="cfgMaxSpeedVal">10.0</div>
-              </div>
-              <div class="row">
-                <label>Min accel (m/s²)</label>
-                <input class="num-input" type="number" id="cfgMinAccel" min="0" max="12" value="0" step="0.2" inputmode="decimal">
-                <div class="small" id="cfgMinAccelVal">0.0</div>
-              </div>
-              <div class="row">
-                <label>Max accel (m/s²)</label>
-                <input class="num-input" type="number" id="cfgMaxAccel" min="0.5" max="20" value="12" step="0.2" inputmode="decimal">
-                <div class="small" id="cfgMaxAccelVal">12.0</div>
-              </div>
-              <div class="row">
-                <label>Min steer ang (deg)</label>
-                <input class="num-input" type="number" id="cfgMinSteerAng" min="-60" max="0" value="-40" step="1" inputmode="numeric">
-                <div class="small" id="cfgMinSteerAngVal">-40</div>
-              </div>
-              <div class="row">
-                <label>Max steer ang (deg)</label>
-                <input class="num-input" type="number" id="cfgMaxSteerAng" min="0" max="60" value="40" step="1" inputmode="numeric">
-                <div class="small" id="cfgMaxSteerAngVal">40</div>
-              </div>
-              <div class="row">
-                <label>Min steer spd (deg/s)</label>
-                <input class="num-input" type="number" id="cfgMinSteerSpd" min="-500" max="-1" value="-200" step="1" inputmode="numeric">
-                <div class="small" id="cfgMinSteerSpdVal">-200</div>
-              </div>
-              <div class="row">
-                <label>Max steer spd (deg/s)</label>
-                <input class="num-input" type="number" id="cfgMaxSteerSpd" min="1" max="500" value="200" step="1" inputmode="numeric">
-                <div class="small" id="cfgMaxSteerSpdVal">200</div>
-              </div>
-            </div>
-
-            <div class="grp">
-              <h4>View</h4>
-              <div class="row">
-                <label>Grid</label>
-                <div class="toggle">
-                  <div class="chip active" id="chipGrid">On</div>
-                </div>
-              </div>
-              <div class="row">
-                <label>Sensors</label>
-                <div class="toggle">
-                  <div class="chip" id="chipSensors">Off</div>
-                </div>
-              </div>
-              <div class="row">
-                <label>LiDAR Range (m)</label>
-                <input class="num-input" type="number" id="lidarRange" min="6" max="60" value="22" step="1" inputmode="numeric">
-                <div class="small" id="lidarRangeVal">22</div>
-              </div>
-              <div class="row">
-                <label>LiDAR Beams</label>
-                <input class="num-input" type="number" id="lidarBeams" min="12" max="180" value="72" step="1" inputmode="numeric">
-                <div class="small" id="lidarBeamsVal">72</div>
-              </div>
-              <div class="row">
-                <label>Trail</label>
-                <div class="toggle">
-                  <div class="chip active" id="chipTrail">On</div>
-                </div>
-              </div>
-              <div class="row">
-                <label>Debug Draw</label>
-                <div class="toggle">
-                  <div class="chip active" id="chipDebugDraw">On</div>
-                </div>
-              </div>
-              <div class="row">
-                <label>Zoom</label>
-                <div class="zoom-controls">
-                  <button class="zoom-btn" id="btnZoomOut" aria-label="Zoom out">-</button>
-                  <input class="num-input" type="number" id="zoomScale" min="0.5" max="2.5" value="1" step="0.1" inputmode="decimal">
-                  <button class="zoom-btn" id="btnZoomIn" aria-label="Zoom in">+</button>
-                  <div class="small"><span id="zoomScaleVal">1.0</span>x</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="grp">
-              <h4>Notes</h4>
-              <div class="small" style="line-height:1.55;color:var(--muted)">
-                World units are meters (x right, y up). Rendering uses <b>PX_PER_M = 10</b>.
-                <br><br>
-                Spacebar toggles Pause/Resume.
-                <br>
-                Manual mode: Arrow keys drive the car.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <canvas id="sim"></canvas>
-        <div class="viz-watermark">steerpy</div>
-
-        <div class="hud">
-          <div class="hud-card">
-            <div class="hud-lbl">Heading</div>
-            <div class="hud-val" id="hAng">0.0<span class="hud-unit">deg</span></div>
-          </div>
-          <div class="hud-card">
-            <div class="hud-spd-row">
-              <div class="hud-lbl">Speed</div>
-              <div class="speed-plot-win">
-                <label for="speedPlotWin">last</label>
-                <input type="number" id="speedPlotWin" min="1" max="120" value="5" step="1">
-                <label>s</label>
-              </div>
-            </div>
-            <div class="hud-val" id="hSpd">0<span class="hud-unit">m/s</span></div>
-            <div class="bar-wrap"><div class="bar-fill" id="spdBar" style="width:0%"></div></div>
-            <canvas id="speedPlot" class="hud-spd-canvas" width="148" height="48"></canvas>
-          </div>
-          <div class="hud-card">
-            <div class="hud-spd-row">
-              <div class="hud-lbl">Steer</div>
-              <div class="speed-plot-win">
-                <label for="steerPlotWin">last</label>
-                <input type="number" id="steerPlotWin" min="1" max="120" value="5" step="1">
-                <label>s</label>
-              </div>
-            </div>
-            <div class="hud-val" id="hSteer">0.0<span class="hud-unit">deg</span></div>
-            <canvas id="steerPlot" class="hud-spd-canvas" width="148" height="48"></canvas>
-          </div>
-          <div class="hud-card">
-            <div class="hud-lbl">Sensors</div>
-            <div class="sensor-grid">
-              <div class="s-lbl">Front</div><div class="s-val" id="sF">—</div>
-              <div class="s-lbl">Front-L</div><div class="s-val" id="sFL">—</div>
-              <div class="s-lbl">Front-R</div><div class="s-val" id="sFR">—</div>
-              <div class="s-lbl">Left</div><div class="s-val" id="sL">—</div>
-              <div class="s-lbl">Right</div><div class="s-val" id="sR">—</div>
-              <div class="s-lbl">Rear</div><div class="s-val" id="sB">—</div>
-            </div>
-          </div>
-          <div class="hud-card interactive">
-            <div class="hud-lbl">Model</div>
-            <div class="s-val" id="hudModel">kinematic</div>
-          </div>
-          <div class="hud-card">
-            <div class="hud-lbl">Mouse (World)</div>
-            <div class="sensor-grid">
-              <div class="s-lbl">X</div><div class="s-val" id="hMouseX">—</div>
-              <div class="s-lbl">Y</div><div class="s-val" id="hMouseY">—</div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <div class="console">
-        <div class="console-head">
-          <span>Console</span>
-          <span style="margin-left:auto;color:var(--muted)">Logs from car.log()</span>
-          <button class="console-clear" id="btnClearConsole" title="Clear console log">Clear</button>
-        </div>
-        <div class="console-log" id="console"></div>
-      </div>
+  <div class="foot">
+    <button class="button" id="pause" disabled><svg class="icon"><use id="pauseIcon" href="#iconPause"/></svg><span id="pauseText">Pause</span></button>
+    <button class="button" id="step" title="Advance 1/60 s" disabled><svg class="icon"><use href="#iconStep"/></svg>Step</button>
+    <button class="button" id="restart" title="Car back to the start. Your code stays." disabled><svg class="icon"><use href="#iconRestart"/></svg>Restart run</button>
+    <div class="choice" id="camera" role="group" aria-label="Camera">
+      <button data-camera="chase" aria-pressed="true">Chase</button>
+      <button data-camera="side" aria-pressed="false">Side</button>
     </div>
   </div>
-  <script>
-    // module scripts do not run from a file on disk, so this has to be said here
-    if (location.protocol === 'file:') {
-      document.getElementById('loadTxt').textContent = 'Open this page through a web server, such as http://localhost:8000 (see README.md).';
-    }
-  </script>
+
+  <div class="side">
+    <section class="card track">
+      <h2>TRACK</h2>
+      <div class="fields">
+        <span id="terrainLabel">Terrain</span>
+        <div class="choice" id="terrain" role="group" aria-labelledby="terrainLabel">
+          <button data-terrain="smooth" aria-pressed="true" disabled>Smooth</button>
+          <button data-terrain="bumpy" aria-pressed="false" disabled>Bumpy</button>
+        </div>
+        <label for="preset">Path</label>
+        <select id="preset" disabled></select>
+        <button class="button" id="editPath" disabled>Edit path</button>
+      </div>
+    </section>
+    <section class="card top-view">
+      <h2>TOP VIEW <span class="value" id="offPath"></span><button class="button small" id="enlarge" aria-label="Enlarge top view" title="Enlarge top view"><svg class="icon"><use href="#iconEnlarge"/></svg></button></h2>
+      <div class="canvas-area"><canvas id="topCanvas" role="img" aria-label="Top view of the car, the reference path, the planner's line and the driven path"></canvas></div>
+      <div class="legend"><span><i class="reference"></i>ref</span><span><i class="planned"></i>planner</span><span><i></i>driven</span><span><i class="offset"></i>error</span></div>
+    </section>
+    <section class="card plot">
+      <h2>SPEED <span class="unit">m/s</span><span class="value" id="speedValue"></span><i id="targetKey" title="Dashed: target speed" hidden></i></h2>
+      <canvas id="speedPlot" role="img" aria-label="Speed over the last 20 seconds. The dashed line is the target."></canvas>
+    </section>
+    <section class="card plot">
+      <h2>STEERING <span class="unit">deg</span><span class="value" id="steerValue"></span></h2>
+      <canvas id="steerPlot" role="img" aria-label="Steering angle over the last 20 seconds. Positive is right."></canvas>
+    </section>
+  </div>
+
+  <nav class="switch choice" id="switch" aria-label="View">
+    <button data-view="drive" aria-pressed="true">Drive</button>
+    <button data-view="code" aria-pressed="false">Code</button>
+  </nav>
+
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <h2><span id="settingsTitle">SETTINGS</span> <button class="button small" id="closeSettings" style="margin:0">Close</button></h2>
+
+    <h3>DRIVING</h3>
+      <label class="row">Who drives <select id="driver"><option value="code">My code</option><option value="keys">Arrow keys</option></select></label>
+      <label class="row">Simulation speed <select id="timeScale"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+      <label class="row">3D view <input type="checkbox" id="show3d" checked></label>
+
+    <h3>CAR</h3>
+      <label class="row">Physics model <select id="model" disabled></select></label>
+      <label class="row">Engine, m/s² <input type="number" id="accel" min="0" max="12" step="0.2" value="12" inputmode="decimal"></label>
+      <label class="row">Friction, per s <input type="number" id="friction" min="0" max="0.8" step="0.01" value="0.16" inputmode="decimal"></label>
+      <label class="row">Length, m <input type="number" id="vehLength" min="2.8" max="8" step="0.1" value="4.5" inputmode="decimal"></label>
+      <label class="row">Width, m <input type="number" id="vehWidth" min="1.4" max="3.2" step="0.05" value="2" inputmode="decimal"></label>
+      <label class="row">Wheelbase, m <input type="number" id="vehWheelbase" min="1.2" max="4.1" step="0.05" value="2.8" inputmode="decimal"></label>
+
+    <h3>LIMITS <small><span>lowest</span><span>highest</span></small></h3>
+      <div class="row"><span>Speed, m/s</span><span>
+        <input type="number" id="cfgMinSpeed" aria-label="Speed, m/s, lowest" min="-20" max="20" step="0.5" value="-2" inputmode="decimal">
+        <input type="number" id="cfgMaxSpeed" aria-label="Speed, m/s, highest" min="1" max="60" step="0.5" value="10" inputmode="decimal">
+      </span></div>
+      <div class="row"><span>Acceleration, m/s²</span><span>
+        <input type="number" id="cfgMinAccel" aria-label="Acceleration, m/s², lowest" min="0" max="12" step="0.2" value="0" inputmode="decimal">
+        <input type="number" id="cfgMaxAccel" aria-label="Acceleration, m/s², highest" min="0.5" max="20" step="0.2" value="12" inputmode="decimal">
+      </span></div>
+      <div class="row"><span>Steering, deg</span><span>
+        <input type="number" id="cfgMinSteerAng" aria-label="Steering, deg, lowest" min="-60" max="0" step="1" value="-40" inputmode="numeric">
+        <input type="number" id="cfgMaxSteerAng" aria-label="Steering, deg, highest" min="0" max="60" step="1" value="40" inputmode="numeric">
+      </span></div>
+      <div class="row"><span>Steering rate, deg/s</span><span>
+        <input type="number" id="cfgMinSteerSpd" aria-label="Steering rate, deg/s, lowest" min="-500" max="-1" step="1" value="-200" inputmode="numeric">
+        <input type="number" id="cfgMaxSteerSpd" aria-label="Steering rate, deg/s, highest" min="1" max="500" step="1" value="200" inputmode="numeric">
+      </span></div>
+      <button class="button" id="copyLimits" disabled>Copy these to car_config.py</button>
+
+    <h3>SENSORS</h3>
+      <label class="row">Show LiDAR in the top view <input type="checkbox" id="showLidar"></label>
+      <div id="beams" hidden>
+        <div>Front <span data-beam="0"></span></div><div>Left <span data-beam="90"></span></div><div>Right <span data-beam="270"></span></div>
+        <div>Front L <span data-beam="45"></span></div><div>Front R <span data-beam="315"></span></div><div>Rear <span data-beam="180"></span></div>
+      </div>
+      <label class="row">Range, m <input type="number" id="lidarRange" min="6" max="60" step="1" value="22" inputmode="numeric"></label>
+      <label class="row">Beams <input type="number" id="lidarBeams" min="12" max="180" step="1" value="72" inputmode="numeric"></label>
+
+    <h3>RANDOM TRACK <small><span>lowest</span><span>highest</span></small></h3>
+    <div id="randomTrack">
+      <div class="row"><span>Obstacles</span><span>
+        <input type="number" id="randObsMin" aria-label="Obstacles, lowest" min="0" max="60" step="1" value="10" inputmode="numeric">
+        <input type="number" id="randObsMax" aria-label="Obstacles, highest" min="0" max="60" step="1" value="10" inputmode="numeric">
+      </span></div>
+      <div class="row"><span>Obstacle size, m</span><span>
+        <input type="number" id="randObsSizeMin" aria-label="Obstacle size, m, lowest" min="1" max="20" step="0.2" value="1" inputmode="decimal">
+        <input type="number" id="randObsSizeMax" aria-label="Obstacle size, m, highest" min="1" max="20" step="0.2" value="1" inputmode="decimal">
+      </span></div>
+      <div class="row"><span>Road length, m</span><span>
+        <input type="number" id="randRoadLenMin" aria-label="Road length, m, lowest" min="20" max="400" step="1" value="100" inputmode="decimal">
+        <input type="number" id="randRoadLenMax" aria-label="Road length, m, highest" min="20" max="400" step="1" value="150" inputmode="decimal">
+      </span></div>
+      <div class="row"><span>Road width, m</span><span>
+        <input type="number" id="randRoadWidthMin" aria-label="Road width, m, lowest" min="4" max="30" step="0.2" value="7" inputmode="decimal">
+        <input type="number" id="randRoadWidthMax" aria-label="Road width, m, highest" min="4" max="30" step="0.2" value="12" inputmode="decimal">
+      </span></div>
+    </div>
+      <button class="button" id="randomize" disabled>Generate</button>
+
+    <h3 id="logTitle">LOG</h3>
+      <p>Output of print() and car.log(), and messages from SteerPy.</p>
+      <div id="log" role="log" aria-live="off" tabindex="0" aria-labelledby="logTitle"></div>
+      <button class="button small" id="clearLog">Clear</button>
+  </dialog>
+</div>
+<script>
+  // module scripts do not run from a file on disk, so this has to be said here
+  if (location.protocol === 'file:') {
+    document.getElementById('loadingText').textContent = 'Open this page through a web server, such as http://localhost:8000 (see README.md).';
+  }
+</script>
 </body>
 </html>

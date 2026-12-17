@@ -14,6 +14,20 @@ DAMPER = 1.9
 PITCH_INERTIA = 1.5
 ROLL_INERTIA = 0.55
 SUBSTEPS = 4
+MAX_ACCEL = 40.0           # hitting an obstacle stops the car in one step; the springs need a limit
+
+
+def front_wheel_angles(car):
+    """Steering of the left and right front wheels in degrees. Positive turns right, like steer_angle."""
+    steer = car.steer_angle
+    if car.model != "ackermann" or abs(steer) < 0.05:
+        return [steer, steer]
+    # the inner wheel follows a tighter circle than the outer one
+    radius = car.wheelbase / math.tan(math.radians(abs(steer)))
+    half_track = car.width * TRACK_PER_WIDTH
+    inner = math.degrees(math.atan(car.wheelbase / max(0.05, radius - half_track)))
+    outer = math.degrees(math.atan(car.wheelbase / (radius + half_track)))
+    return [outer, inner] if steer > 0 else [-inner, -outer]
 
 
 class Suspension:
@@ -69,6 +83,8 @@ class Suspension:
     def step(self, car, forward_accel, left_accel, dt):
         """Advance the springs. Accelerations make the body squat, dive and lean."""
         h = dt / SUBSTEPS
+        forward_accel = max(-MAX_ACCEL, min(MAX_ACCEL, forward_accel))
+        left_accel = max(-MAX_ACCEL, min(MAX_ACCEL, left_accel))
         corners = self.corners(car)
         for _ in range(SUBSTEPS):
             lift = pitching = rolling = 0.0

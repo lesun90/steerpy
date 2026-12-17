@@ -42,8 +42,8 @@ class Part1(unittest.TestCase):
         self.assertLess(farthest, 4.0)
         self.assertAlmostEqual(sim.car.speed, 5.0, delta=0.05)
 
-    def test_finishes_a_lap_on_rocky_ground(self):
-        sim = part1(world_config=PART1["world_config.py"] + '\nterrain = "rocky"\n')
+    def test_finishes_a_lap_on_bumpy_ground(self):
+        sim = part1(world_config=PART1["world_config.py"] + '\nterrain = "bumpy"\n')
         laps, farthest = self.drive(sim)
         self.assertGreater(laps, 1.0)
         self.assertLess(farthest, 4.0)

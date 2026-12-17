@@ -1,0 +1,39 @@
+/* Shared colors, type and spacing. Text pairs meet a contrast of 4.5:1 on --paper and --card. */
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../vendor/ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../vendor/ibm-plex-mono/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+}
+
+:root {
+  --paper: #ebe5d4;
+  --card: #f0ebdd;
+  --ink: #2a2b29;
+  --ink-2: #4b4a43;
+  --ink-3: #625e4f;
+  --rule: #2a2b2999;
+  --rule-soft: #2a2b2933;
+  --shade: #2a2b2914;
+  --orange: #e36b24;
+  --orange-text: #a3420c;
+  --bad: #a32014;
+  --disabled: #77725f;
+
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --text: 13px;
+  --text-small: 12px;
+
+  --gap: 10px;
+  --touch: 34px;       /* height of buttons and fields */
+}
+
+@media (max-width: 599px) {
+  :root { --gap: 8px; --touch: 44px; }
+}

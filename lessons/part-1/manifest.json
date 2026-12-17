@@ -2,5 +2,10 @@
   "title": "Part 1: PID Controller: Make Your Car Hold the Lane",
   "post": "https://work.withduong.com/2026/03/part-1-pid-from-scratch-make-the-car-hold-the-lane/",
   "model": "kinematic",
-  "expect": "The car settles near 5 m/s and follows the middle of the road around the loop."
+  "expect": "The car settles near 5 m/s and follows the middle of the road around the loop.",
+  "try": [
+    {"file": "controller.py", "name": "KI_SPEED", "value": "0", "effect": "settles just below the target speed"},
+    {"file": "controller.py", "name": "KI_SPEED", "value": "0.5", "effect": "overshoots the target, then settles"},
+    {"file": "controller.py", "name": "LOOKAHEAD", "value": "15", "effect": "cuts the corners"}
+  ]
 }

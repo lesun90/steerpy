@@ -6,10 +6,11 @@ import unittest
 
 from core.config import LIMITS, read_car_limits
 from core.geometry import Road
+from core.suspension import front_wheel_angles
 from core.terrain import Terrain
 from tests.helpers import PART1, STRAIGHT_ROAD, part1, simulate, state
 
-ROCKY = '\nterrain = "rocky"\n'
+BUMPY = '\nterrain = "bumpy"\n'
 
 
 def marched_ray(road, x, y, heading_deg, max_range, step):
@@ -86,7 +87,7 @@ class Ground(unittest.TestCase):
             self.assertEqual(terrain.height(x, y + 2.0), 0.0)
 
     def test_near_road_shortcut_gives_the_same_height(self):
-        terrain = Terrain(part1().road, "rocky")
+        terrain = Terrain(part1().road, "bumpy")
         for x, y in terrain.road.path[::7]:
             self.assertEqual(terrain.height(x, y + 3.0), terrain.height(x, y + 3.0, on_road=True))
 
@@ -104,16 +105,36 @@ class Ground(unittest.TestCase):
         self.assertEqual(len(grid["heights"]), grid["columns"] * grid["rows"])
         self.assertGreater(max(grid["heights"]), 0.5)
 
-    def test_rocky_run_repeats_and_differs_from_smooth(self):
-        rocky = PART1["world_config.py"] + ROCKY
-        first, second, smooth = part1(world_config=rocky), part1(world_config=rocky), part1()
+    def test_bumpy_run_repeats_and_differs_from_smooth(self):
+        bumpy = PART1["world_config.py"] + BUMPY
+        first, second, smooth = part1(world_config=bumpy), part1(world_config=bumpy), part1()
         for sim in (first, second, smooth):
             sim.run(600)
         self.assertEqual(state(first), state(second))
         self.assertNotEqual(state(first), state(smooth))
 
-    def test_parked_car_stays_put_on_rocky_ground(self):
-        sim = simulate({"world_config.py": PART1["world_config.py"] + ROCKY})
+    def test_part_1_finishes_a_lap_on_bumpy_ground(self):
+        sim = part1(world_config=PART1["world_config.py"] + BUMPY)
+        farthest = 0.0
+        for _ in range(85 * 60):
+            sim.step()
+            farthest = max(farthest, sim.off_path)
+        self.assertLess(farthest, sim.road.width / 2)
+
+    def test_bumps_and_rocks_are_few_and_not_steep(self):
+        terrain = Terrain(part1().road, "bumpy")
+        road = terrain.road
+        length = math.dist(road.path[0], road.path[1]) * len(road.path)
+        on_road = [f for f in terrain.features() if road.closest_point(*f[:2])[0] < road.width / 2]
+        rocks = [f for f in on_road if f[4]]
+        self.assertGreater(len(rocks), 3)
+        self.assertGreater(len(on_road) - len(rocks), 3)
+        self.assertLess(len(on_road), length / 8)       # more than 8 m of road for each
+        level = [terrain.height(x, y, on_road=True) == 0.0 for x, y in road.path]
+        self.assertGreater(sum(level), 0.6 * len(level))
+
+    def test_parked_car_stays_put_on_bumpy_ground(self):
+        sim = simulate({"world_config.py": PART1["world_config.py"] + BUMPY})
         start = state(sim)
         sim.run(300)
         self.assertEqual(state(sim), start)
@@ -122,19 +143,19 @@ class Ground(unittest.TestCase):
 class Springs(unittest.TestCase):
     def movement(self, sim):
         heights = []
-        for _ in range(1200):
+        for _ in range(80 * 60):
             sim.step()
             springs = sim.suspension
             for (along, side), ground in zip(springs.corners(sim.car), springs.ground):
                 heights.append(ground - springs.height - along * springs.pitch - side * springs.roll)
         return max(map(abs, heights))
 
-    def test_wheels_move_more_on_rocky_ground(self):
+    def test_wheels_move_more_on_bumpy_ground(self):
         smooth = self.movement(part1())
-        rocky = self.movement(part1(world_config=PART1["world_config.py"] + ROCKY))
-        self.assertGreater(rocky, 2 * smooth)
+        bumpy = self.movement(part1(world_config=PART1["world_config.py"] + BUMPY))
+        self.assertGreater(bumpy, 1.4 * smooth)
         self.assertGreater(smooth, 0.01)
-        self.assertLess(rocky, 0.3)
+        self.assertLess(bumpy, 0.3)
 
     def test_body_squats_when_accelerating_and_leans_out_of_turns(self):
         sim = simulate({"world_config.py": STRAIGHT_ROAD})
@@ -144,6 +165,17 @@ class Springs(unittest.TestCase):
         sim.manual = (1.0, -0.4)
         sim.run(60)
         self.assertGreater(sim.suspension.roll, 0.005)    # left side up in a left turn
+
+
+    def test_inner_front_wheel_turns_more_with_ackermann_steering(self):
+        sim = simulate(model="ackermann")
+        for steer in (20.0, -20.0):
+            sim.car.steer_angle = steer
+            left, right = front_wheel_angles(sim.car)
+            inner, outer = (right, left) if steer > 0 else (left, right)
+            self.assertGreater(abs(inner), 20.0)
+            self.assertLess(abs(outer), 20.0)
+            self.assertGreater(inner * steer, 0)
 
 
 class CarLimits(unittest.TestCase):

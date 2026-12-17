@@ -3,11 +3,13 @@
 SteerPy is a browser-based autonomous driving playground where you can write code, hit run, and watch your car make decisions in real time.
 
 It provides:
-- Python behavior editing (`planner.py`, `controller.py`, `simulate_one_step.py`)
-- Configurable vehicle models (`car_models.py`)
-- Vehicle limits (`car_config.py`)
-- Scenario editing and random generation (`world_config.py`)
-- Real-time visualization, sensors (including LiDAR), and console logs
+- Python files that you edit in the page: `planner.py`, `controller.py`, `world_config.py` and more
+- A 3D view of the car, with wheels and springs that follow the ground
+- A top view that shows the path, your planner's line and where the car really drove
+- A path you can change by dragging points, on smooth or bumpy terrain
+- Obstacles that the car can crash into
+- Speed and steering plots, LiDAR and other distance sensors, and five vehicle models
+- The code of each blog post, one click away
 
 ## Why SteerPy Exists
 
@@ -23,20 +25,22 @@ The goal is simple: make autonomous driving practice playful, practical, and cen
 - `src/modules/`: behavior modules (`planner/planner.py`, `controller/controller.py`)
 - `src/car_models/`: physics model scripts (`kinematic.py`, `bicycle.py`, `ackermann.py`, `drift.py`, `custom.py`)
 - `src/sample_config/`: world/config samples (`world_config.py`, `car_config.py`)
-- `src/core/`: the simulator itself. `simulation.py` runs it without a browser; the rest is the car, road, sensors, terrain, suspension and error reporting
-- `src/runtime/bridge.py`: what the web page calls; one JSON request in, one JSON reply out
-- `web/`: the page's styles and scripts (plain ES modules, no build step). `main.js` wires the page, `player.js` keeps the clock, `sim-worker.js` runs Python in a background worker
-- `tools/`: desktop utilities (`steerpy_py_ui.py` — native Python viewer with auto-reload, no browser needed)
-- `tests/`: run the Python tests from the repo root with `python3 -m unittest` (no packages to install)
-- `tests/browser/`: uses the real page in Chrome. `cd tests/browser && npm install && npm test`
+- `src/core/`: the simulator itself. `simulation.py` runs it without a browser; the rest is the car, road, sensors, obstacles, terrain, suspension and error reporting
+- `src/runtime/`: the Python side of the web page. `bridge.py` takes one JSON request and gives one JSON reply; `world_file.py` writes path and terrain changes into `world_config.py`
+- `web/`: the page's styles and scripts (plain ES modules, no build step)
+  - `main.js` connects everything, `player.js` keeps the clock, `sim-worker.js` runs Python in a background worker
+  - `view3d.js` and `scene3d.js` draw the 3D view, `topview.js` the top view, `big-view.js` is the path editor
+- `web/vendor/`: copies of three.js and the IBM Plex Mono font, with their licenses
+- `tools/`: desktop utilities (`steerpy_py_ui.py`: native Python viewer with auto-reload, no browser needed)
+- `tests/`: see [Tests](#tests)
 
 A new file in `src/` or a renamed one must also be listed in `web/js/python-files.js`. A test checks this.
 
 ## Requirements
 
-- A modern browser (Chrome/Edge/Firefox)
-- A local static web server (recommended)
-- Internet access is optional, only needed if you want to fetch/update to the latest web assets
+- A current browser. WebGL is needed only for the 3D view; without it, the top view takes its place.
+- To run it locally: any static web server. Opening `index.html` as a file does not work.
+- Internet for Python and the code editor, which come from a CDN. To work offline, run `scripts/vendor_web_assets.sh` once to download them.
 
 ## Quick Start
 
@@ -64,80 +68,69 @@ python3 -m http.server 8000
 http://localhost:8000/index.html
 ```
 
-5. Wait for `Python 3.13.2 is ready` in the in-app console.
-6. Tweak `planner.py` and `controller.py`, press run, and make the car do your bidding.
+5. Wait until the label in the top left of the 3D view says `Running`. The first visit downloads about 5 MB.
+6. Change something in `planner.py` or `controller.py`, press `Run`, and make the car do your bidding.
 
-Features:
-- Auto-reload on save for:
-  - `src/simulation_apis/simulate_one_step.py`
-  - `src/modules/planner/planner.py`
-  - `src/modules/controller/controller.py`
-  - selected `src/car_models/*.py`
-  - `src/sample_config/car_config.py`
-  - `src/sample_config/world_config.py`
-- Simulation panel with `Pause/Resume`, `1 Step`, `Restart`, and `Auto/Manual`.
+The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and reloads them when you save.
 
 ## Main Workflow
 
-1. Edit code in one of the Python tabs.
-2. Apply changes:
-   - `Run` in the active tab, or
-   - `Ctrl+S` to save and apply active tab.
-3. Watch the simulation and logs in the right panel.
+1. Edit code in one of the tabs.
+2. Press `Run` (or `Ctrl+S`). This applies all changed files at once. The car keeps going from where it is, unless you changed `world_config.py`, which moves it back to the start.
+3. Watch the 3D view, the top view and the plots.
 4. Repeat fast: tweak, run, observe, improve.
 
-## Tabs and What They Do
+`Ctrl+S` saves your code in this browser, and a track you choose is saved at once. In a lesson, `Run` saves too. `Reset all` puts back the original code, path and settings.
 
-- `simulate_one_step.py`: main per-frame entry point (`simulate_one_step(car, world_model)`).
+## Files and What They Do
+
+`planner.py`, `controller.py` and `world_config.py` have tabs. The others are under `More`.
+
 - `planner.py`: path/trajectory generation.
 - `controller.py`: steering/acceleration command from trajectory.
-- `MODEL` tab (`src/car_models/*.py`): vehicle dynamics model (`step(state, dt)`), with presets.
+- `world_config.py`: road, obstacles, terrain, and optional car initial state.
+- `simulate_one_step.py`: main per-step entry point (`simulate_one_step(car, world_model)`).
 - `car_config.py`: shared vehicle limits and dimensions.
-- `world_config.py`: road, obstacles, and optional car initial state.
+- The physics model (`src/car_models/*.py`): vehicle dynamics (`step(state, dt)`). Choose one of five in `Settings`.
 
 ## Lessons
 
-`?lesson=part-1` opens the code of a blog post and runs it. The bar at the top says what to expect, links back to the post, and `Reset to lesson` puts everything back. Changes are kept per lesson and never touch your sandbox code.
+`?lesson=part-1` opens the code of a blog post and runs it. The page says what to expect, suggests values to try, and links back to the post. `Reset to lesson` puts everything back. Changes are kept per lesson and never touch your sandbox code.
 
 A lesson is a folder in `lessons/` named after its id:
 
 - `world_config.py`, `planner.py`, `controller.py`: copied from the post's code blocks
-- `manifest.json`: `title`, `post` (URL), `model` (car model) and `expect` (one sentence on what the reader will see)
+- `manifest.json`:
+  - `title`, `post` (URL) and `model` (car model)
+  - `expect`: one sentence on what the reader will see
+  - `try` (optional): values for the reader to try. Each has `file`, `name`, `value` and `effect`, and the page shows it as a button. A test checks that the name is in the file.
 
 To add one, also put `steerpy_lesson: <id>` in the post's front matter, which shows the "Open in SteerPy" button. In the blog repo, `python3 scripts/check_lessons.py` fails when a lesson and its post differ.
 
-## Run / Apply Shortcuts
+## Shortcuts
 
-- `Ctrl+Enter`: apply `simulate_one_step.py` / `planner.py` / `controller.py`
-- `Ctrl+Shift+Enter`: apply `car_models.py`
-- `Ctrl+Alt+Shift+Enter`: apply `car_config.py`
-- `Ctrl+Alt+Enter`: apply `world_config.py`
-- `Ctrl+S` or `Cmd+S`: save + apply current active pane
-
-## Controls (Simulation)
-
+- `Ctrl+S` or `Ctrl+Enter` (`Cmd` on a Mac): save and run
 - `Space`: pause/resume
-- `1 Step` button: when paused, advances exactly one simulation frame
-- `Mode: Auto/Manual` button:
-  - `Auto`: Python `simulate_one_step()` drives
-  - `Manual`: arrow keys drive car
-- `View: Free/Follow` button:
-  - `Free`: camera can pan
-  - `Follow`: camera tracks car
-- Mouse wheel or `+` / `-`: zoom
-- Hold left mouse button and drag: pan (in Free view)
+- `+` / `-` or the mouse wheel: zoom
+- Arrow keys: drive the car, if `Who drives` is set to `Arrow keys` in `Settings`. Otherwise they turn the 3D view when it has the focus.
 
-## Exports
+## Controls
 
-- `simulate_one_step.py` tab: `💾 Export simulate_one_step.py`
-- `planner.py` / `controller.py` tabs: `💾 Export P+C`
-- Exports download timestamped `.py` files.
+- `Pause`, and `Step` to advance exactly 1/60 s
+- `Restart run`: the car goes back to the start and your code stays
+- `Chase` / `Side`: where the camera is. Drag to look around.
+- `Track`: smooth or bumpy terrain (a few bumps and rocks), a ready-made path, or `Edit path` to drag the points yourself. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
+- The button on the top view makes it larger. There you can drag and zoom.
+- `Settings`: who drives, simulation speed, physics model, car size and limits, sensors, a random track (sandbox only), and the log
 
-## Console and Logging
+## Export and Import
 
-- `car.log("message")` prints to simulator console.
-- `print("message")` also goes to simulator console.
-- Use the `Clear` button to clear logs.
+`More` > `Export` saves the open file to your computer, and `Import` loads a file into it.
+
+## Log
+
+- `car.log("message")` and `print("message")` write to the log.
+- Press `Log` next to `Run` to read it, and `Clear` to empty it.
 
 ## Python Data Available
 
@@ -157,9 +150,9 @@ Control outputs to write each frame:
 
 - Directional distances (meters, `-1` means clear):
   - `front`, `rear`, `left`, `right`, `front_left`, `front_right`
-- `lidar`: LiDAR beam list (`N` beams; runtime-configurable in World Settings via `LiDAR Range` and `LiDAR Beams`)
+- `lidar`: LiDAR beam list (`N` beams; change the number and the range in `Settings`)
 
-Turn on `Sensors` in World Settings to see the beams. Your code can read them either way.
+Turn on `Show LiDAR in the top view` in `Settings` to see the beams. Your code can read them either way.
 
 ### `world_model`
 
@@ -186,6 +179,7 @@ waypoints = [
 ]
 road_width = 9.0
 loop = True
+terrain = "bumpy"          # optional; "smooth" if left out
 
 obstacles = [
     (6, 0, 6, 2.5, 25),   # (x, y, length, width, heading_deg)
@@ -194,20 +188,34 @@ obstacles = [
 car_init = [-15.0, -10.0, 0.0, 0.0, 0.0]  # optional
 ```
 
+Obstacles are solid and do not move. A car that drives into one stops, or scrapes along it and turns. The page then shows `Hit an obstacle`, and the log has the speed of the impact.
+
 ## Troubleshooting
 
-- App stuck on loading:
-  - Ensure internet is available (CDN scripts must load).
-- `print()`/logs not visible:
-  - Check the bottom console panel.
-  - Ensure your `print` outputs include newline (normal `print(...)` does).
-- "Your code ran for 2 seconds without finishing":
+- Loading does not finish:
+  - Check the internet connection. Python and the editor come from a CDN.
+- No 3D view:
+  - The browser has no WebGL, or `3D view` is off in `Settings`. The top view shows the same run.
+- `Stopped: error`:
+  - The message under the code gives the file and line. Fix it and press `Run`.
+- `Stopped: too slow`:
   - One call took longer than 2 seconds, usually a loop that never ends. SteerPy stopped it and restarted Python. Fix the code and press `Run`.
-- `Running at 0.50×` in the status bar:
-  - Your code needs more than 1/60 s per step. The results are the same, the run only takes longer.
+- `Running at 0.5× speed`:
+  - The label also says why. Either your code needs more than 1/60 s per step, or the computer is busy. The results are the same, the run only takes longer.
 - `import numpy` or `import cvxpy` takes a few seconds the first time:
   - Packages are downloaded when your code first imports them.
 - Car not moving:
-  - Ensure simulation is not paused.
-  - Ensure control mode is `Auto` when testing Python behavior.
-  - Click `Run` after editing code.
+  - Check that it is not against an obstacle. `Restart run` puts it back at the start.
+  - Check that the run is not paused.
+  - Check that `Who drives` is set to `My code` in `Settings`.
+
+## Tests
+
+```bash
+python3 -m unittest                                # the simulator and the lessons; no packages needed
+cd tests/browser && npm install && npm test        # the page, in Chrome
+```
+
+`npm test -- drive lessons` runs only those flows. `CHROME=/path/to/chrome` picks another Chrome, and `SHOTS=folder` saves screenshots.
+
+GitHub runs both on every push and pull request.

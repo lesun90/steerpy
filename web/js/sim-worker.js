@@ -1,10 +1,11 @@
 // Runs Python off the page's thread. One request at a time, in order.
-// Messages out: {id, reply}, {id, failure}, {busy: bool}, {log: [[type, text], ...]}
+// Messages out: {id, reply}, {id, failure}, {busy: bool}, {progress: 0 to 1}, {log: [[type, text], ...]}
 const VERSION = 'v0.29.3';
 const BASES = [
   new URL(`../../assets/vendor/pyodide/${VERSION}/full/`, import.meta.url).href,
   `https://cdn.jsdelivr.net/pyodide/${VERSION}/full/`,
 ];
+const RUNTIME_BYTES = 11.2e6;  // unpacked, of the files that loading Pyodide fetches
 const LOG_EVERY_MS = 100;
 const MAX_LOG_LINES = 200;   // per flush, so a print in a tight loop cannot flood the page
 
@@ -31,6 +32,25 @@ function flushLog() {
   skipped = 0;
 }
 
+/** Report how much of Python has arrived. Pyodide downloads its large files with fetch(). */
+function countDownloads() {
+  const download = self.fetch;
+  let received = 0;
+  self.fetch = async (...request) => {
+    const response = await download(...request);
+    if (!response.ok || !response.body) return response;
+    const counter = new TransformStream({
+      transform(chunk, controller) {
+        received += chunk.length;
+        postMessage({ progress: Math.min(1, received / RUNTIME_BYTES) });
+        controller.enqueue(chunk);
+      },
+    });
+    return new Response(response.body.pipeThrough(counter), { status: response.status, headers: response.headers });
+  };
+  return () => { self.fetch = download; };
+}
+
 async function loadRuntime() {
   let problem;
   for (const base of BASES) {
@@ -43,7 +63,9 @@ async function loadRuntime() {
 }
 
 async function boot({ sources }) {
+  const stopCounting = countDownloads();
   pyodide = await loadRuntime();
+  stopCounting();
   pyodide.setStdout({ batched: text => log('info', text) });
   pyodide.setStderr({ batched: text => log('err', text) });
   for (const [path, text] of Object.entries(sources)) {

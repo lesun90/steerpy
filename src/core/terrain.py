@@ -4,13 +4,22 @@
 import math
 
 SMOOTH = "smooth"
-ROCKY = "rocky"
-KINDS = (SMOOTH, ROCKY)
+BUMPY = "bumpy"
+KINDS = (SMOOTH, BUMPY)
 
-STONE_CELL_M = 2.4
+# On bumpy ground, each square of this size near the road has at most one bump or rock.
+SQUARE_M = 6.0
+BUMP_SHARE = 0.12    # of the squares
+ROCK_SHARE = 0.09
+EDGE = 3.0           # they end where (distance / radius)^2 is this much
+NEAR_ROAD_M = 4.0    # how far beyond the road edge they go
+
+GRID_M = 2.0         # for drawing: coarse everywhere,
+PATCH_STEPS = 4      # and this many times finer at bumps and rocks
 DUNE_START_M = 3.0   # beyond the road edge, so the road itself stays level
 DUNE_FULL_M = 30.0
 MARGIN_M = 40.0
+FIELD_CELL_M = 1.5    # distances to the path are stored this far apart
 MAX_CELLS = 220
 
 
@@ -28,41 +37,63 @@ def _smoothstep(low, high, value):
 
 
 class Terrain:
-    """Dunes away from the road. On rocky ground, also bumps and stones everywhere."""
+    """Dunes away from the road. On bumpy ground, also a few bumps and rocks on and near the road."""
 
     def __init__(self, road, kind=SMOOTH):
         self.road = road
         self.kind = kind
         self.flat_half_width = road.width / 2.0 + DUNE_START_M
-        self._stones = {}
+        self._features = {}
         self._field = None
 
     @property
-    def rocky(self):
-        return self.kind == ROCKY
+    def bumpy(self):
+        return self.kind == BUMPY
 
     def height(self, x, y, on_road=False):
         """Ground height in meters. Pass on_road=True when the point is known to be near the road."""
         z = 0.0 if on_road else self._dunes(x, y, self._distance_to_path(x, y))
-        return z + self._bumps(x, y) if self.rocky else z
+        return z + self._bumps(x, y) if self.bumpy else z
 
-    def stones_near(self, x, y):
-        """Stones that can affect this point, as (x, y, height, radius)."""
-        a, b = math.floor(x / STONE_CELL_M), math.floor(y / STONE_CELL_M)
+    def features(self):
+        """All bumps and rocks, as (x, y, height, radius, is_rock)."""
+        if not self.bumpy:
+            return []
+        x0, y0, x1, y1 = (math.floor(edge / SQUARE_M) for edge in self._bounds())
+        found = (self._feature(i, j) for i in range(x0, x1 + 1) for j in range(y0, y1 + 1))
+        return [feature for feature in found if feature]
+
+    def fine_cells(self):
+        """Which cells of grid(GRID_M) need a patch(): those that a bump or rock reaches."""
+        x0, y0, columns, rows = self._grid_size(GRID_M)
+        cells = set()
+        for x, y, _, radius, _ in self.features():
+            reach = radius * math.sqrt(EDGE)
+            for j in range(int((y - reach - y0) / GRID_M), int((y + reach - y0) / GRID_M) + 1):
+                for i in range(int((x - reach - x0) / GRID_M), int((x + reach - x0) / GRID_M) + 1):
+                    cells.add(j * columns + i)
+        return sorted(cells)
+
+    def patch(self, cell):
+        """Finer heights inside one grid cell, edges included, row by row."""
+        x0, y0, columns, _ = self._grid_size(GRID_M)
+        x, y = x0 + cell % columns * GRID_M, y0 + cell // columns * GRID_M
+        step = GRID_M / PATCH_STEPS
         return [
-            stone
-            for i in (a - 1, a, a + 1)
-            for j in (b - 1, b, b + 1)
-            if (stone := self._stone(i, j)) is not None
+            round(self.height(x + i * step, y + j * step), 3)
+            for j in range(PATCH_STEPS + 1)
+            for i in range(PATCH_STEPS + 1)
         ]
 
-    def grid(self, spacing=1.0):
-        """Heights on a regular grid, row by row from the lowest y, for drawing."""
+    def _grid_size(self, spacing):
         x0, y0, x1, y1 = self._bounds()
-        columns = int((x1 - x0) / spacing) + 1
-        rows = int((y1 - y0) / spacing) + 1
+        return x0, y0, math.ceil((x1 - x0) / spacing) + 1, math.ceil((y1 - y0) / spacing) + 1
+
+    def grid(self, spacing=GRID_M):
+        """Heights on a regular grid, row by row from the lowest y, for drawing."""
+        x0, y0, columns, rows = self._grid_size(spacing)
         heights = [
-            self.height(x0 + i * spacing, y0 + j * spacing)
+            round(self.height(x0 + i * spacing, y0 + j * spacing), 3)
             for j in range(rows)
             for i in range(columns)
         ]
@@ -82,24 +113,34 @@ class Terrain:
         )
 
     def _bumps(self, x, y):
-        z = 0.13 * math.sin(x * 0.62 + y * 0.2) * math.cos(y * 0.55 - 0.3)
-        z += 0.07 * math.sin(x * 1.3 - y * 0.9)
-        for sx, sy, height, radius in self.stones_near(x, y):
-            e = ((x - sx) ** 2 + (y - sy) ** 2) / (radius * radius)
-            if e < 3.0:
-                z += height * math.exp(-2.0 * e)
+        a, b = math.floor(x / SQUARE_M), math.floor(y / SQUARE_M)
+        z = 0.0
+        for i in (a - 1, a, a + 1):
+            for j in (b - 1, b, b + 1):
+                feature = self._feature(i, j)
+                if feature:
+                    fx, fy, height, radius, _ = feature
+                    e = ((x - fx) ** 2 + (y - fy) ** 2) / (radius * radius)
+                    if e < EDGE:
+                        z += height * math.exp(-2.0 * e)
         return z
 
-    def _stone(self, i, j):
+    def _feature(self, i, j):
+        """The bump or rock in one square, or None."""
         key = (i, j)
-        if key not in self._stones:
-            self._stones[key] = None if _hash01(i, j, 1) > 0.62 else (
-                (i + 0.15 + 0.7 * _hash01(i, j, 2)) * STONE_CELL_M,
-                (j + 0.15 + 0.7 * _hash01(i, j, 3)) * STONE_CELL_M,
-                0.07 + 0.15 * _hash01(i, j, 4) ** 1.4,
-                0.42 + 0.4 * _hash01(i, j, 5),
-            )
-        return self._stones[key]
+        if key not in self._features:
+            kind = _hash01(i, j, 1)
+            x = (i + 0.15 + 0.7 * _hash01(i, j, 2)) * SQUARE_M
+            y = (j + 0.15 + 0.7 * _hash01(i, j, 3)) * SQUARE_M
+            size = _hash01(i, j, 4)
+            feature = None
+            if kind < BUMP_SHARE + ROCK_SHARE and self._distance_to_path(x, y) < self.road.width / 2.0 + NEAR_ROAD_M:
+                if kind < BUMP_SHARE:
+                    feature = (x, y, 0.17 + 0.13 * size, 1.5 + 0.8 * size, False)
+                else:
+                    feature = (x, y, 0.1 + 0.12 * size, 0.45 + 0.35 * size, True)
+            self._features[key] = feature
+        return self._features[key]
 
     def _bounds(self):
         xs = [p[0] for p in self.road.path]
@@ -128,7 +169,7 @@ class Terrain:
         """
         path = self.road.path
         x0, y0, x1, y1 = self._bounds()
-        cell = max(1.0, max(x1 - x0, y1 - y0) / MAX_CELLS)
+        cell = max(FIELD_CELL_M, max(x1 - x0, y1 - y0) / MAX_CELLS)
         columns = int((x1 - x0) / cell) + 2
         rows = int((y1 - y0) / cell) + 2
         best = [math.inf] * (columns * rows)   # squared distances

@@ -98,7 +98,7 @@ def read_world(names, source, current=None):
 
     terrain = names.get("terrain", base.terrain)
     if terrain not in KINDS:
-        fail("terrain", f'terrain must be "smooth" or "rocky", not {terrain!r}')
+        fail("terrain", f'terrain must be "smooth" or "bumpy", not {terrain!r}')
 
     return WorldConfig(
         waypoints=list(base.waypoints),

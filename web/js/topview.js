@@ -1,0 +1,161 @@
+// Draws the world from above. Reads the player, changes nothing. Works without 3D.
+import { fitCanvas } from './dom.js';
+
+const RADIANS = Math.PI / 180;
+const INK = '#2a2b29';
+const WHEEL = [0.84, 0.3];         // meters
+
+/**
+ * camera: {x, y, scale}, the point in the middle in meters and the pixels per meter.
+ * path: another path to show instead of the world's, with no car, while it is being edited.
+ */
+export function drawTopView(canvas, player, camera, path = null) {
+  const area = fitCanvas(canvas);
+  const { state, world, limits, trail, lidarOn, settings } = player;
+  if (!area || !world) return;
+  const { ctx, width, height } = area;
+  const pixel = 1 / camera.scale;
+
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(camera.scale, -camera.scale);
+  ctx.translate(-camera.x, -camera.y);
+  ctx.lineJoin = 'round';
+  drawGrid(ctx, camera, width * pixel, height * pixel);
+  drawRoad(ctx, path ?? world.path, world, pixel);
+  world.obstacles.forEach(obstacle => drawObstacle(ctx, obstacle, pixel));
+  if (!path && state) {
+    if (lidarOn && state.lidar) drawLidar(ctx, state, settings.lidar_range, pixel);
+    stroke(ctx, [...trail, [state.x, state.y]], INK, 2 * pixel);
+    for (const line of state.lines) drawReaderLine(ctx, line, pixel);
+    drawCar(ctx, state, limits, pixel);
+    if (state.off_path > 0.03) stroke(ctx, [[state.x, state.y], state.path_point], '#a32014', 2.5 * pixel);
+  }
+  ctx.restore();
+  drawScaleBar(ctx, camera.scale, height);
+}
+
+/** A camera that shows all of these points. */
+export function fitCamera(points, width, height, border) {
+  const xs = points.map(point => point[0]), ys = points.map(point => point[1]);
+  const [left, right, bottom, top] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return {
+    x: (left + right) / 2,
+    y: (bottom + top) / 2,
+    scale: Math.min(width / (right - left + 2 * border), height / (top - bottom + 2 * border)),
+  };
+}
+
+function trace(ctx, points, closed = false) {
+  ctx.beginPath();
+  for (const [x, y] of points) ctx.lineTo(x, y);
+  if (closed) ctx.closePath();
+}
+
+function stroke(ctx, points, color, width, closed = false) {
+  trace(ctx, points, closed);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+const gridStep = scale => [1, 5, 20, 50].find(step => step * scale > 35) ?? 100;
+
+function drawGrid(ctx, { x, y, scale }, width, height) {
+  const step = gridStep(scale);
+  const [left, right, bottom, top] = [x - width / 2, x + width / 2, y - height / 2, y + height / 2];
+  ctx.beginPath();
+  for (let at = Math.ceil(left / step) * step; at < right; at += step) { ctx.moveTo(at, bottom); ctx.lineTo(at, top); }
+  for (let at = Math.ceil(bottom / step) * step; at < top; at += step) { ctx.moveTo(left, at); ctx.lineTo(right, at); }
+  ctx.strokeStyle = '#2a2b2917';
+  ctx.lineWidth = 1 / scale;
+  ctx.stroke();
+}
+
+function drawRoad(ctx, path, { width, closed }, pixel) {
+  stroke(ctx, path, '#4b4a43', width + 2.4 * pixel, closed);
+  stroke(ctx, path, '#ded6c1', width, closed);
+  ctx.setLineDash([7 * pixel, 5 * pixel]);
+  stroke(ctx, path, '#064a52', 2 * pixel, closed);
+  ctx.setLineDash([]);
+}
+
+function inPlace(ctx, x, y, heading, draw) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(heading * RADIANS);
+  draw();
+  ctx.restore();
+}
+
+function box(ctx, length, width, fill, pixel) {
+  ctx.beginPath();
+  ctx.rect(-length / 2, -width / 2, length, width);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (!pixel) return;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5 * pixel;
+  ctx.stroke();
+}
+
+function drawObstacle(ctx, { x, y, length, width, heading_deg }, pixel) {
+  inPlace(ctx, x, y, heading_deg, () => {
+    box(ctx, length, width, '#e3a27a', pixel);
+    stroke(ctx, [[-length / 2, -width / 2], [length / 2, width / 2]], INK, pixel);
+  });
+}
+
+/** A line from drawLine(). One whose points have speeds is the planner's, and is drawn as dots. */
+function drawReaderLine(ctx, { points, width, color }, pixel) {
+  if (points[0].length > 2) {
+    ctx.fillStyle = INK;
+    let last = null;
+    for (const [x, y] of points) {
+      if (last && Math.hypot(x - last[0], y - last[1]) < 7 * pixel) continue;
+      last = [x, y];
+      ctx.beginPath();
+      ctx.arc(x, y, 2.3 * pixel, 0, 7);
+      ctx.fill();
+    }
+    return;
+  }
+  // dark edges keep pale colors readable on the pale road
+  const thickness = Math.max(width, 1.5 * pixel);
+  stroke(ctx, points, INK, thickness + 2 * pixel);
+  stroke(ctx, points, color, thickness);
+}
+
+function drawLidar(ctx, { x, y, heading_deg, lidar }, range, pixel) {
+  lidar.forEach((distance, i) => {
+    const angle = (heading_deg + i / lidar.length * 360) * RADIANS;
+    const hit = distance > 0;
+    const end = [x + Math.cos(angle) * (hit ? distance : range), y + Math.sin(angle) * (hit ? distance : range)];
+    stroke(ctx, [[x, y], end], hit ? '#1f4e5f80' : '#1f4e5f2e', pixel);
+    if (!hit) return;
+    ctx.fillStyle = '#1f4e5f';
+    ctx.fillRect(end[0] - 1.5 * pixel, end[1] - 1.5 * pixel, 3 * pixel, 3 * pixel);
+  });
+}
+
+function drawCar(ctx, { x, y, heading_deg, front_wheels_deg }, { length, width, wheelbase }, pixel) {
+  inPlace(ctx, x, y, heading_deg, () => {
+    const axle = wheelbase / 2, side = width * 0.43;
+    box(ctx, length * 0.92, width * 0.75, '#c9502e', pixel);
+    ctx.fillStyle = INK;
+    ctx.fillRect(-length * 0.41, -width * 0.3, length * 0.47, width * 0.6);      // roof: the plain end is the front
+    for (const [along, across, steer] of [
+      [axle, side, front_wheels_deg[0]], [axle, -side, front_wheels_deg[1]], [-axle, side, 0], [-axle, -side, 0],
+    ]) inPlace(ctx, along, across, -steer, () => box(ctx, ...WHEEL, INK));
+  });
+}
+
+function drawScaleBar(ctx, scale, height) {
+  const meters = gridStep(scale);
+  ctx.strokeStyle = ctx.fillStyle = INK;
+  ctx.lineWidth = 1.5;
+  trace(ctx, [[10, height - 12], [10, height - 8], [10 + meters * scale, height - 8], [10 + meters * scale, height - 12]]);
+  ctx.stroke();
+  ctx.font = '12px "IBM Plex Mono", monospace';
+  ctx.fillText(`${meters} m`, 16, height - 13);
+}

@@ -1,57 +1,97 @@
-// The small speed and steering plots.
-const COLORS = {
-  speed: { line: '#00e5ff', fill: 'rgba(0,229,255,.07)', glow: 'rgba(0,229,255,.35)' },
-  steer: { line: '#a78bfa', fill: 'rgba(167,139,250,.08)', glow: 'rgba(167,139,250,.35)' },
-};
-const FONT = '"JetBrains Mono",monospace';
+// The speed and steering plots: the last 20 seconds, with a readout under the pointer.
+import { $, clamp, fitCanvas } from './dom.js';
+import { DT, HISTORY_S } from './player.js';
 
-/**
- * samples: rows of [time, ...values], oldest first. column: which value to plot.
- * Shows the last `seconds` up to time `now`, filled down to `base`.
- */
-export function drawPlot(canvas, samples, column, { now, seconds, low, high, base, color }) {
-  const ctx = canvas.getContext('2d');
-  const { width, height } = canvas;
-  const { line, fill, glow } = COLORS[color];
-  const toX = time => (time - now + seconds) / seconds * width;
-  const toY = value => height - (value - low) / (high - low) * height;
-  ctx.clearRect(0, 0, width, height);
+const LEFT = 30, RIGHT = 8, TOP = 7;       // room around the curve, pixels
+const AXIS = 16;                           // for the time axis, when the plot is tall enough
+const TOPS = [4, 8, 12, 16, 20, 30, 40, 60, 80, 120];
+const pointer = {};                        // canvas id -> x of the pointer over it
 
-  ctx.strokeStyle = 'rgba(255,255,255,.08)';
+export function initPlots() {
+  for (const id of ['speedPlot', 'steerPlot']) {
+    $(id).addEventListener('pointermove', event => { pointer[id] = event.offsetX; });
+    $(id).addEventListener('pointerleave', () => { delete pointer[id]; });
+  }
+}
+
+export function drawPlots({ state, limits, history }) {
+  if (!state) return;
+  const target = state.target_speed;
+  $('speedValue').textContent = state.speed.toFixed(2) + (target === null ? '' : ` / ${target.toFixed(1)}`);
+  $('targetKey').hidden = target === null;
+  $('steerValue').textContent = state.steer_angle_deg.toFixed(1) + '°';
+
+  const speeds = history.flatMap(([, speed, , wanted]) => [speed, wanted ?? 0]);
+  const top = nextAbove(Math.max(3.9, ...speeds));
+  const bottom = Math.min(0, ...speeds) < -0.2 ? -nextAbove(-Math.min(...speeds)) : 0;
+  draw('speedPlot', history, 1, bottom, top, 3);
+
+  const turn = Math.max(-limits.min_steering_angle_deg, limits.max_steering_angle_deg, 1);
+  draw('steerPlot', history, 2, -turn, turn);
+}
+
+const nextAbove = value => TOPS.find(top => top >= value) ?? Math.ceil(value);
+
+/** column: what to plot from each row of [time, speed, steer, target]. dashed: a column to show as a dashed line. */
+function draw(id, history, column, low, high, dashed) {
+  const canvas = fitCanvas($(id));
+  if (!canvas) return;
+  const { ctx, width, height } = canvas;
+  const bottom = height - (height > 90 ? AXIS : 4);
+  const right = width - RIGHT;
+  const start = Math.max(0, (history.at(-1)?.[0] ?? 0) - HISTORY_S);
+  const toX = time => LEFT + (time - start) / HISTORY_S * (right - LEFT);
+  const toY = value => TOP + (high - clamp(value, low, high)) / (high - low) * (bottom - TOP);
+  ctx.font = '12px "IBM Plex Mono", monospace';
+
+  ctx.fillStyle = '#4b4a43';
+  ctx.strokeStyle = '#2a2b292e';
   ctx.lineWidth = 1;
-  ctx.setLineDash([3, 4]);
-  ctx.beginPath();
-  ctx.moveTo(0, toY(0));
-  ctx.lineTo(width, toY(0));
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  const first = samples.findIndex(sample => sample[0] >= now - seconds);
-  const visible = first < 0 ? [] : samples.slice(first);
-  if (visible.length < 2) return;
-
-  const curve = new Path2D();
-  for (const sample of visible) curve.lineTo(toX(sample[0]), toY(sample[column]));
-  const area = new Path2D(curve);
-  area.lineTo(toX(visible.at(-1)[0]), toY(base));
-  area.lineTo(toX(visible[0][0]), toY(base));
-  ctx.fillStyle = fill;
-  ctx.fill(area);
-
-  ctx.strokeStyle = line;
-  ctx.lineWidth = 1.5;
-  ctx.shadowColor = glow;
-  ctx.shadowBlur = 5;
-  ctx.stroke(curve);
-  ctx.shadowBlur = 0;
-
-  ctx.font = '9px ' + FONT;
   ctx.textAlign = 'right';
-  ctx.fillStyle = line;
-  ctx.fillText(visible.at(-1)[column].toFixed(1), width - 2, 10);
-  ctx.font = '8px ' + FONT;
+  ctx.textBaseline = 'middle';
+  for (const tick of [low, (low + high) / 2, high]) {
+    line(ctx, [[LEFT, toY(tick)], [right, toY(tick)]]);
+    ctx.fillText(Number(tick.toFixed(1)), LEFT - 5, toY(tick));
+  }
+  if (bottom === height - AXIS) {
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${Math.round(start)} s`, LEFT, height - 3);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${Math.round(start + HISTORY_S)} s`, right, height - 3);
+  }
+
+  if (dashed) {
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#2a2b29';
+    ctx.lineWidth = 1.5;
+    line(ctx, history.filter(row => row[dashed] !== null).map(row => [toX(row[0]), toY(row[dashed])]));
+    ctx.setLineDash([]);
+  }
+  ctx.strokeStyle = '#c2500f';
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  line(ctx, history.map(row => [toX(row[0]), toY(row[column])]));
+
+  if (pointer[id] === undefined || !history.length) return;
+  const time = start + (pointer[id] - LEFT) / (right - LEFT) * HISTORY_S;
+  const row = history[Math.round((time - history[0][0]) / DT)];
+  if (!row) return;
+  const text = `${row[column].toFixed(2)} at ${row[0].toFixed(1)} s`;
+  const textWidth = ctx.measureText(text).width + 10;
+  const x = toX(row[0]), left = Math.min(width - textWidth - 2, x + 6);
+  ctx.strokeStyle = ctx.fillStyle = '#2a2b29';
+  ctx.lineWidth = 1;
+  line(ctx, [[x, TOP], [x, bottom]]);
+  ctx.fillRect(left, TOP, textWidth, 19);
+  ctx.fillStyle = '#f0ebdd';
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(255,255,255,.28)';
-  ctx.fillText(high.toFixed(0), 2, 9);
-  ctx.fillText(low.toFixed(0), 2, height - 2);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, left + 5, TOP + 10);
+}
+
+function line(ctx, points) {
+  ctx.beginPath();
+  for (const [x, y] of points) ctx.lineTo(x, y);
+  ctx.stroke();
 }

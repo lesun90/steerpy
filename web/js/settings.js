@@ -1,6 +1,8 @@
-// The World Settings drawer.
+// The Settings panel.
 import { $, clamp } from './dom.js';
-import { layers } from './render.js';
+import { CAR_MODELS } from './reader-files.js';
+import { toast } from './status.js';
+import { workspace } from './workspace.js';
 
 // input id -> [name in Python, digits shown]
 const LIMITS = {
@@ -23,64 +25,86 @@ const SETTINGS = {
   lidarBeams: ['lidar_beams', 0],
 };
 
-function show(id, value, digits) {
-  $(id).value = $(id + 'Val').textContent = value.toFixed(digits);
-}
-
-/** Call apply(number) when the reader finishes editing an input; show() what is in use after. */
+/** Call apply(number) when the reader finishes editing an input, then show what is in use. */
 function onNumber(id, digits, read, apply) {
   const input = $(id);
   input.addEventListener('change', async () => {
     const value = input.value === '' ? NaN : Number(input.value);
     if (Number.isFinite(value)) await apply(Number(clamp(value, Number(input.min), Number(input.max)).toFixed(digits)));
-    show(id, read(), digits);
+    input.value = read().toFixed(digits);
   });
   input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); });
 }
 
-function onToggle(id, apply) {
-  $(id).addEventListener('click', () => {
-    const on = $(id).classList.toggle('active');
-    $(id).textContent = on ? 'On' : 'Off';
-    apply(on);
+export function initSettings(player, actions, view3d) {
+  const dialog = $('settings');
+  $('openSettings').addEventListener('click', () => { dialog.showModal(); dialog.scrollTop = 0; });
+  $('openLog').addEventListener('click', () => {
+    dialog.showModal();
+    $('logTitle').scrollIntoView();
+    $('log').scrollTop = $('log').scrollHeight;
   });
-}
+  $('closeSettings').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => { if (event.target === dialog) closeFromOutside(dialog, event); });
 
-export function initSettings(player) {
-  const drawer = $('drawer');
-  const setOpen = open => {
-    drawer.classList.toggle('open', open);
-    $('btnGear').setAttribute('aria-expanded', open);
-  };
-  setOpen(false);
-  $('btnGear').addEventListener('click', () => setOpen(!drawer.classList.contains('open')));
-  $('btnDrawerClose').addEventListener('click', () => setOpen(false));
+  $('driver').addEventListener('change', event => {
+    const manual = event.target.value === 'keys';
+    actions.setManual(manual);
+    if (!manual) return;
+    dialog.close();
+    $('stage').focus();          // not the Settings button, which would take Space
+    toast('The arrow keys drive now. Run gives control back to your code.');
+  });
+  $('timeScale').addEventListener('change', event => player.setTimeScale(Number(event.target.value)));
+  $('model').replaceChildren(...CAR_MODELS.map(name => new Option(name[0].toUpperCase() + name.slice(1), name)));
+  $('model').addEventListener('change', event => actions.selectModel(event.target.value));
+  $('show3d').checked = view3d.wanted;
+  $('show3d').addEventListener('change', event => view3d.setWanted(event.target.checked));
+  $('showLidar').addEventListener('change', event => {
+    $('beams').hidden = !event.target.checked;
+    player.setLidar(event.target.checked);
+  });
 
-  onNumber('timeScale', 1, () => player.timeScale, value => { player.timeScale = value; });
   for (const [id, [name, digits]] of Object.entries(SETTINGS)) {
     onNumber(id, digits, () => player.settings[name], value => player.set({ [name]: value }));
   }
   for (const [id, [name, digits]] of Object.entries(LIMITS)) {
     onNumber(id, digits, () => player.limits[name], value => player.set({ limits: { [name]: value } }));
   }
+  $('copyLimits').addEventListener('click', () => {
+    actions.change('car_config.py', carConfigSource(player.limits), 'The size and limits are now in car_config.py.');
+  });
+}
 
-  onToggle('chipGrid', on => { layers.grid = on; });
-  onToggle('chipTrail', on => { layers.trail = on; });
-  onToggle('chipDebugDraw', on => { layers.lines = on; });
-  onToggle('chipSensors', on => player.setLidar(on));
+/** A click on the backdrop reaches the dialog itself, with a position outside its box. */
+function closeFromOutside(dialog, { clientX }) {
+  if (clientX < dialog.getBoundingClientRect().left) dialog.close();
 }
 
 /** Show the values in use. Python may have corrected them, or car_config.py changed them. */
-export function showSettings({ settings, limits, timeScale }) {
-  const update = (id, value, digits) => { if (document.activeElement !== $(id)) show(id, value, digits); };
-  update('timeScale', timeScale, 1);
-  for (const [id, [name, digits]] of Object.entries(SETTINGS)) update(id, settings[name], digits);
+export function showSettings({ settings, limits, timeScale, manual, started }, ready) {
+  const update = (id, value) => { if (document.activeElement !== $(id)) $(id).value = value; };
+  update('driver', manual ? 'keys' : 'code');
+  update('timeScale', timeScale);
+  update('model', workspace.model);
+  $('model').disabled = $('copyLimits').disabled = !ready || !started;
+  for (const [id, [name, digits]] of Object.entries(SETTINGS)) update(id, settings[name].toFixed(digits));
   if (!limits) return;
-  for (const [id, [name, digits]] of Object.entries(LIMITS)) update(id, limits[name], digits);
+  for (const [id, [name, digits]] of Object.entries(LIMITS)) update(id, limits[name].toFixed(digits));
+}
+
+/** Distances in the main directions. Call once per frame. */
+export function showBeams({ state, lidarOn }) {
+  if (!lidarOn || !$('settings').open) return;
+  const beams = state?.lidar;
+  for (const element of $('beams').querySelectorAll('[data-beam]')) {
+    const distance = beams ? beams[Math.round(element.dataset.beam / 360 * beams.length) % beams.length] : -1;
+    element.textContent = distance < 0 ? 'clear' : distance.toFixed(1) + ' m';
+  }
 }
 
 /** The limits as the text of a car_config.py file. */
-export function carConfigSource(limits) {
+function carConfigSource(limits) {
   const row = name => `    "${name}": ${Number(limits[name].toFixed(4))},`;
   const names = ['width', 'length', 'wheelbase', ...Object.values(LIMITS).map(([name]) => name).slice(3)];
   return `# car_config.py

@@ -1,24 +1,20 @@
-// The console panel under the simulation.
+// The log in Settings.
 import { $ } from './dom.js';
 
 const MAX_LINES = 500;
 
-/** type: 'info' | 'ok' | 'err' */
+/** type: 'info' | 'err' */
 export function log(type, message) {
-  const panel = $('console');
+  const panel = $('log');
+  const atEnd = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 20;
   const line = document.createElement('div');
-  const tag = document.createElement('span');
-  const text = document.createElement('span');
-  line.className = `logline ${type}`;
-  tag.className = 'tag';
-  tag.textContent = type.toUpperCase();
-  text.textContent = ' ' + message;
-  line.append(tag, text);
+  line.className = type;
+  line.textContent = message;
   panel.append(line);
   while (panel.children.length > MAX_LINES) panel.firstChild.remove();
-  panel.scrollTop = panel.scrollHeight;
+  if (atEnd) panel.scrollTop = panel.scrollHeight;
 }
 
 export function initConsole() {
-  $('btnClearConsole').addEventListener('click', () => $('console').replaceChildren());
+  $('clearLog').addEventListener('click', () => $('log').replaceChildren());
 }

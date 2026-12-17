@@ -17,7 +17,6 @@ need_cmd curl
 need_cmd tar
 
 mkdir -p "$ASSET_DIR/codemirror/$CM_VER/lib"
-mkdir -p "$ASSET_DIR/codemirror/$CM_VER/theme"
 mkdir -p "$ASSET_DIR/codemirror/$CM_VER/mode/python"
 mkdir -p "$ASSET_DIR/codemirror/$CM_VER/addon/edit"
 mkdir -p "$ASSET_DIR/codemirror/$CM_VER/addon/selection"
@@ -36,11 +35,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# CodeMirror assets used by index.html
+# CodeMirror files that web/js/editor.js loads
 fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/lib/codemirror.min.css" \
   "$ASSET_DIR/codemirror/$CM_VER/lib/codemirror.min.css"
-fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/theme/material-darker.min.css" \
-  "$ASSET_DIR/codemirror/$CM_VER/theme/material-darker.min.css"
 fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/lib/codemirror.min.js" \
   "$ASSET_DIR/codemirror/$CM_VER/lib/codemirror.min.js"
 fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/mode/python/python.min.js" \

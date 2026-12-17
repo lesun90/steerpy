@@ -7,6 +7,12 @@ import math
 MIN_HIT_M = 0.01
 
 
+def rectangle(x, y, heading_deg, length, width):
+    """(x, y, cos, sin, half length, half width), the form that the code below works with."""
+    heading = math.radians(heading_deg)
+    return (x, y, math.cos(heading), math.sin(heading), length / 2.0, width / 2.0)
+
+
 class Road:
     """A driveable strip of constant width around a path, with rectangular obstacles on it."""
 
@@ -16,7 +22,9 @@ class Road:
         self.closed = bool(closed)
         self.obstacles = list(obstacles)
         self._segments = self._build_segments()
-        self._rectangles = [self._rectangle(o) for o in self.obstacles]
+        self.rectangles = [
+            rectangle(o["x"], o["y"], o["heading_deg"], o["length"], o["width"]) for o in self.obstacles
+        ]
 
     def _build_segments(self):
         ends = self.path[1:] + self.path[:1] if self.closed else self.path[1:]
@@ -26,18 +34,6 @@ class Road:
             if length > 1e-9:
                 segments.append((ax, ay, (bx - ax) / length, (by - ay) / length, length))
         return segments
-
-    @staticmethod
-    def _rectangle(obstacle):
-        heading = math.radians(obstacle["heading_deg"])
-        return (
-            obstacle["x"],
-            obstacle["y"],
-            math.cos(heading),
-            math.sin(heading),
-            obstacle["length"] / 2.0,
-            obstacle["width"] / 2.0,
-        )
 
     def nearest_index(self, x, y):
         best, best_d2 = 0, math.inf
@@ -77,8 +73,8 @@ class Road:
             angle = math.radians(heading_deg + 360.0 * i / beams)
             dx, dy = math.cos(angle), math.sin(angle)
             distance = self._road_exit(near, radius, dx, dy, max_range)
-            for rectangle in self._rectangles:
-                distance = min(distance, _enter_rectangle(x, y, dx, dy, rectangle))
+            for box in self.rectangles:
+                distance = min(distance, _enter_rectangle(x, y, dx, dy, box))
             hits.append(max(MIN_HIT_M, distance) if distance < max_range else -1.0)
         return hits
 
@@ -121,8 +117,8 @@ def _capsule_span(ax, ay, ux, uy, length, radius, dx, dy):
     return (low, high) if low < high else None
 
 
-def _enter_rectangle(x, y, dx, dy, rectangle):
-    cx, cy, c, s, half_length, half_width = rectangle
+def _enter_rectangle(x, y, dx, dy, box):
+    cx, cy, c, s, half_length, half_width = box
     rx, ry = x - cx, y - cy
     span = _clip(c * rx + s * ry, c * dx + s * dy, -half_length, half_length, 0.0, math.inf)
     if span:

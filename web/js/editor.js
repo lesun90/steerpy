@@ -1,11 +1,11 @@
-// Code editors, file tabs and error marks. Uses CodeMirror, or plain text areas if it cannot load.
+// The code editor: one editor, a tab per file, and the error box under it.
+// Uses CodeMirror, or a plain text area if it cannot load.
 import { $ } from './dom.js';
 import { log } from './console.js';
-import { READER_FILES, readerFile } from './reader-files.js';
+import { READER_FILES } from './reader-files.js';
 
 const VERSION = '5.65.20';
 const BASES = [`assets/vendor/codemirror/${VERSION}/`, `https://cdn.jsdelivr.net/npm/codemirror@${VERSION}/`];
-const STYLES = ['lib/codemirror.min.css', 'theme/material-darker.min.css'];
 const ADDONS = [
   'mode/python/python.min.js',
   'addon/edit/matchbrackets.min.js',
@@ -13,15 +13,22 @@ const ADDONS = [
   'addon/selection/active-line.min.js',
 ];
 
-const mirrors = {};      // file name -> CodeMirror
-let marked = null;       // {mirror, line} of the error shown
+const texts = {};        // file name -> code, used until and unless CodeMirror is there
+let documents = null;    // file name -> CodeMirror document
+let mirror = null;
+let active = READER_FILES[0].name;
+let edited = new Set();  // files that differ from what Reset brings back
+let enabled = false;
+let failed = null;       // {file, line, mark} of the error shown
+let changed = () => {};  // called whenever any code changes
 
 function loadTag(tag, attributes) {
   return new Promise((resolve, reject) => {
     const element = Object.assign(document.createElement(tag), attributes);
     element.onload = resolve;
     element.onerror = () => { element.remove(); reject(new Error('Failed to load ' + (element.src || element.href))); };
-    document.head.append(element);
+    if (tag === 'link') document.head.prepend(element);     // before app.css, which changes its look
+    else document.head.append(element);
   });
 }
 
@@ -29,7 +36,7 @@ async function loadCodeMirror() {
   for (const base of BASES) {
     try {
       await Promise.all([
-        ...STYLES.map(path => loadTag('link', { rel: 'stylesheet', href: base + path })),
+        loadTag('link', { rel: 'stylesheet', href: base + 'lib/codemirror.min.css' }),
         loadTag('script', { src: base + 'lib/codemirror.min.js' }),
       ]);
       await Promise.all(ADDONS.map(path => loadTag('script', { src: base + path })));
@@ -39,108 +46,186 @@ async function loadCodeMirror() {
   return false;
 }
 
-/** onChange is called whenever the code in an editor changes. */
-export async function initEditors(onChange) {
-  document.querySelectorAll('.tab').forEach(tab => {
-    tab.addEventListener('click', () => showPane(tab.dataset.pane));
-  });
-  for (const { editor, name } of READER_FILES) {
-    $(editor).addEventListener('input', () => { numberLines(name); onChange(); });
+/** onChange is called whenever any file changes. */
+export async function initEditor(onChange) {
+  changed = onChange;
+  for (const { name, note } of READER_FILES) {
+    texts[name] = '';
+    if (note) addToMenu(name, note);
   }
+  showTabs();
+  $('tabs').addEventListener('keydown', moveBetweenTabs);
+  $('goToLine').addEventListener('click', goToError);
+
+  const source = $('source');
+  source.addEventListener('input', () => { texts[active] = source.value; numberLines(); changed(); });
+  source.addEventListener('scroll', () => { $('lineNumbers').scrollTop = source.scrollTop; });
+  source.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || event.shiftKey) return;
+    event.preventDefault();
+    source.setRangeText('    ', source.selectionStart, source.selectionEnd, 'end');
+    source.dispatchEvent(new Event('input'));
+  });
 
   if (!await loadCodeMirror()) {
-    log('err', 'CodeMirror failed to load; using a plain text editor');
+    log('err', 'The code editor did not load. Using a plain text box.');
     return;
   }
-  for (const { name, editor } of READER_FILES) {
-    mirrors[name] = window.CodeMirror.fromTextArea($(editor), {
-      mode: 'python',
-      theme: 'material-darker',
-      lineNumbers: true,
-      indentUnit: 4,
-      tabSize: 4,
-      matchBrackets: true,
-      autoCloseBrackets: true,
-      styleActiveLine: true,
-      viewportMargin: 30,
-      readOnly: $(editor).disabled ? 'nocursor' : false,
-    });
-    mirrors[name].getWrapperElement().classList.toggle('cm-disabled', $(editor).disabled);
-    mirrors[name].on('change', onChange);
-  }
-  document.body.classList.add('cm-enabled');
-  window.addEventListener('resize', refresh);
-  refresh();
+  const { CodeMirror } = window;
+  documents = Object.fromEntries(Object.entries(texts).map(([name, text]) => [name, new CodeMirror.Doc(text, 'python')]));
+  mirror = CodeMirror.fromTextArea(source, {
+    theme: 'steerpy',            // the colors are in app.css
+    lineNumbers: true,
+    indentUnit: 4,
+    tabSize: 4,
+    matchBrackets: true,
+    autoCloseBrackets: true,
+    styleActiveLine: true,
+    viewportMargin: 30,
+    readOnly: enabled ? false : 'nocursor',
+    // Tab indents; Escape then Tab leaves the editor, so the keyboard is not trapped
+    extraKeys: { Esc: editor => editor.getInputField().blur() },
+  });
+  mirror.swapDoc(documents[active]);
+  mirror.getInputField().setAttribute('aria-label', 'Code editor');
+  mirror.on('change', (_, { origin }) => { if (origin !== 'setValue') changed(); });
+  $('lineNumbers').hidden = true;
+  new ResizeObserver(() => mirror.refresh()).observe($('editor'));
 }
 
-function refresh() {
-  requestAnimationFrame(() => Object.values(mirrors).forEach(mirror => mirror.refresh()));
-}
-
-export function getCode(name) {
-  return mirrors[name] ? mirrors[name].getValue() : $(readerFile(name).editor).value;
-}
+export const getCode = name => (documents ? documents[name].getValue() : texts[name]);
 
 export function setCode(name, text) {
-  if (mirrors[name]) {
-    if (mirrors[name].getValue() !== text) mirrors[name].setValue(text);
-  } else {
-    $(readerFile(name).editor).value = text;
-    numberLines(name);
+  if (getCode(name) === text) return;
+  if (documents) documents[name].setValue(text);
+  else texts[name] = text;
+  if (!documents && name === active) showText();
+  changed();
+}
+
+export const allCode = () => Object.fromEntries(READER_FILES.map(({ name }) => [name, getCode(name)]));
+
+/** Call once the editor holds the code to start with. */
+export function enableEditor() {
+  enabled = true;
+  $('source').disabled = false;
+  if (!documents) return;
+  mirror.setOption('readOnly', false);
+  for (const each of Object.values(documents)) each.clearHistory();    // undo must stop at this code
+}
+
+export const activeFile = () => active;
+
+export function openFile(name) {
+  active = name;
+  if (documents) mirror.swapDoc(documents[name]);
+  else showText();
+  showTabs();
+}
+
+/** Put a dot on the tabs of these files. */
+export function markEdited(names) {
+  edited = new Set(names);
+  showTabs();
+}
+
+/** Open the file and select a line, counted from 1. */
+export function goToLine(name, line) {
+  openFile(name);
+  if (documents) {
+    mirror.setCursor({ line: line - 1, ch: 0 });
+    mirror.scrollIntoView({ line: line - 1, ch: 0 }, 90);
+    return;
   }
-}
-
-/** Every file as the simulator expects it. */
-export function allCode() {
-  return Object.fromEntries(READER_FILES.map(({ name }) => [name, getCode(name)]));
-}
-
-/** Call once the editors hold the code to start with. */
-export function enableEditors() {
-  for (const { name, editor } of READER_FILES) {
-    $(editor).disabled = false;
-    mirrors[name]?.setOption('readOnly', false);
-    mirrors[name]?.clearHistory();      // undo must stop at this code, not at an empty file
-    mirrors[name]?.getWrapperElement().classList.remove('cm-disabled');
-  }
-}
-
-export function showPane(id) {
-  document.querySelectorAll('.tab').forEach(tab => tab.classList.toggle('active', tab.dataset.pane === id));
-  document.querySelectorAll('.pane').forEach(pane => { pane.hidden = pane.id !== id; });
-  refresh();
-}
-
-/** The file whose tab is open. */
-export function activeFile() {
-  return READER_FILES.find(file => !$(file.pane).hidden);
+  const before = texts[name].split('\n').slice(0, line - 1).join('\n').length + (line > 1);
+  const length = texts[name].split('\n')[line - 1]?.length ?? 0;
+  $('source').setSelectionRange(before, before + length);
+  $('source').scrollTop = (line - 4) * 20;
 }
 
 /** error: {file, line, message}. Opens the file and marks the line. */
-export function showError(error) {
-  clearErrors();
-  const file = readerFile(error.file) ?? activeFile();
-  const place = error.line ? `${error.file}, line ${error.line}: ` : error.file ? `${error.file}: ` : '';
-  $(file.error).textContent = place + error.message;
-  $(file.error).style.display = 'block';
-  showPane(file.pane);
-
-  const mirror = mirrors[file.name];
-  if (mirror && error.line) {
-    marked = { mirror, line: mirror.addLineClass(error.line - 1, 'background', 'error-line') };
-    mirror.scrollIntoView({ line: error.line - 1, ch: 0 }, 80);
+export function showError({ file, line, message }) {
+  clearError();
+  const known = file in texts;
+  $('errorPlace').textContent = line ? `${file}, line ${line}` : file ?? 'Python stopped';
+  $('errorMessage').textContent = message;
+  $('goToLine').hidden = !(known && line);
+  $('error').hidden = false;
+  if (!known) return;
+  // Python can report the line after the last one
+  failed = { file, line: line && Math.min(line, getCode(file).split('\n').length) };
+  if (!line) openFile(file);
+  else {
+    goToLine(file, failed.line);
+    failed.mark = documents?.[file].addLineClass(failed.line - 1, 'background', 'error-line');
   }
 }
 
-export function clearErrors() {
-  for (const { error } of READER_FILES) $(error).style.display = 'none';
-  if (marked) marked.mirror.removeLineClass(marked.line, 'background', 'error-line');
-  marked = null;
+export function clearError() {
+  $('error').hidden = true;
+  if (failed?.mark) documents[failed.file].removeLineClass(failed.mark, 'background', 'error-line');
+  failed = null;
 }
 
-/** Line numbers for the plain text areas; CodeMirror draws its own. */
-function numberLines(name) {
-  const { editor, lines } = readerFile(name);
-  const count = $(editor).value.split('\n').length;
-  $(lines).innerHTML = Array.from({ length: count }, (_, i) => `<div>${i + 1}</div>`).join('');
+function goToError() {
+  goToLine(failed.file, failed.line);
+  if (mirror) mirror.focus();
+  else $('source').focus();
+}
+
+// ---- tabs
+
+function showTabs() {
+  // a file from the More menu gets a tab while it is open
+  const names = READER_FILES.filter(file => !file.note || file.name === active).map(file => file.name);
+  const tabs = $('tabs');
+  while (tabs.children.length < names.length) {
+    const tab = Object.assign(document.createElement('button'), { type: 'button' });
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', 'editor');
+    tab.addEventListener('click', () => openFile(tab.dataset.file));
+    tabs.append(tab);
+  }
+  while (tabs.children.length > names.length) tabs.lastChild.remove();
+  names.forEach((name, i) => {
+    const tab = tabs.children[i];
+    const selected = name === active;
+    tab.dataset.file = name;
+    tab.textContent = name + (edited.has(name) ? ' •' : '');
+    tab.setAttribute('aria-label', edited.has(name) ? `${name}, edited` : name);
+    tab.setAttribute('aria-selected', selected);
+    tab.tabIndex = selected ? 0 : -1;
+    // not scrollIntoView(), which can also scroll the page
+    if (selected) tabs.scrollLeft = Math.min(tab.offsetLeft - tabs.offsetLeft, Math.max(tabs.scrollLeft, tab.offsetLeft - tabs.offsetLeft + tab.offsetWidth - tabs.clientWidth));
+  });
+  document.querySelectorAll('.active-file').forEach(element => { element.textContent = active; });
+}
+
+function moveBetweenTabs(event) {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (!step) return;
+  const tabs = [...$('tabs').children];
+  const next = tabs[(tabs.findIndex(tab => tab.dataset.file === active) + step + tabs.length) % tabs.length];
+  openFile(next.dataset.file);
+  $('tabs').querySelector('[aria-selected=true]').focus();
+}
+
+function addToMenu(name, note) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+  button.append(Object.assign(document.createElement('small'), { textContent: note }));
+  button.addEventListener('click', () => openFile(name));
+  $('moreFiles').append(button);
+}
+
+// ---- the plain text box
+
+function showText() {
+  $('source').value = texts[active];
+  $('source').scrollTop = 0;
+  numberLines();
+}
+
+function numberLines() {
+  const count = texts[active].split('\n').length;
+  $('lineNumbers').textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
 }

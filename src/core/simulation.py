@@ -6,13 +6,14 @@ import pathlib
 import random
 import sys
 
+from . import collision
 from .car import Car
 from .config import LIMITS, read_car_limits, read_world
 from .draw_lines import normalize_line
 from .geometry import Road
 from .reader_code import ReaderError, entry_point, explain, run_file
 from .sensors import ScannedSensors
-from .suspension import GRAVITY, Suspension
+from .suspension import GRAVITY, Suspension, front_wheel_angles
 from .terrain import Terrain
 from .world_model import WorldModel
 
@@ -23,9 +24,11 @@ MODEL_FILE = "car_models.py"
 CAR_MODELS = ("kinematic", "bicycle", "ackermann", "drift", "custom")
 
 STATE = ("x", "y", "angle", "speed", "vx", "vy", "steer_angle")
-TILT_TURN_PER_S = 0.5      # how strongly sideways tilt turns the car on rocky ground
+TILT_TURN_PER_S = 0.5      # how strongly sideways tilt turns the car on bumpy ground
 MAX_LINES = 500            # per step; older lines are dropped
 PARKED_SPEED = 0.05        # below this, a car with no throttle does not roll downhill
+NEW_HIT_AFTER_S = 1.0      # contact after a shorter break is still the same hit
+NEW_HIT_SPEED = 0.3        # slower contact is leaning on the obstacle, and is not logged
 
 _SRC = pathlib.Path(__file__).resolve().parent.parent
 _DEFAULT_PATHS = {
@@ -154,6 +157,7 @@ class Simulation:
         # commands the reader set after stepping are clamped like the model clamps them
         car.apply_control(car.accel_cmd, car.steer_cmd)
         self.frame += 1
+        self._stop_at_obstacles(before)
         self._move_over_ground(before)
 
     def run(self, steps):
@@ -163,6 +167,11 @@ class Simulation:
     @property
     def time(self):
         return self.frame * DT
+
+    @property
+    def target_speed(self):
+        """The speed asked for at the start of the planner's line, or None if it has no speeds."""
+        return next((line["points"][0][2] for line in self.lines if len(line["points"][0]) > 2), None)
 
     def lidar_scan(self):
         """Beam distances from where the car is now, for drawing."""
@@ -179,10 +188,13 @@ class Simulation:
             "heading_deg": car.angle,
             "speed": car.speed,
             "steer_angle_deg": car.steer_angle,
+            "front_wheels_deg": front_wheel_angles(car),
+            "target_speed": self.target_speed,
             "accel_cmd": car.accel_cmd,
             "steer_cmd": car.steer_cmd,
             "off_path": self.off_path,
             "path_point": list(self.path_point),
+            "last_contact": self.last_contact,
             "body": {
                 "height": springs.height,
                 "pitch_deg": math.degrees(springs.pitch),
@@ -272,6 +284,7 @@ class Simulation:
         car.vy = math.sin(math.radians(car.angle)) * car.speed
 
         self.frame = 0
+        self.last_contact = None      # time when the car last touched an obstacle
         self.lines = []
         self._sensor_pose = (car.x, car.y, car.angle)
         self.suspension = Suspension()
@@ -302,14 +315,22 @@ class Simulation:
         on_road = self.off_path + reach < self.terrain.flat_half_width
         self.suspension.read_ground(car, lambda x, y: self.terrain.height(x, y, on_road))
 
+    def _stop_at_obstacles(self, before):
+        impact = collision.resolve(self.car, (before["x"], before["y"]), self.road.rectangles, DT)
+        if impact is None:
+            return
+        last, self.last_contact = self.last_contact, self.time
+        if impact > NEW_HIT_SPEED and (last is None or self.time - last > NEW_HIT_AFTER_S):
+            self.on_log(f"The car hit an obstacle at {impact:.1f} m/s")
+
     def _move_over_ground(self, before):
         car, springs = self.car, self.suspension
         forward_accel = (car.speed - before["speed"]) / DT
         left_accel = car.speed * math.radians(car.angle - before["angle"]) / DT
         self._measure_position()
 
-        # Only rocky ground changes the motion. Smooth ground must match the flat car model.
-        if self.terrain.rocky and (abs(car.speed) > PARKED_SPEED or car.accel_cmd):
+        # Only bumpy ground changes the motion. Smooth ground must match the flat car model.
+        if self.terrain.bumpy and (abs(car.speed) > PARKED_SPEED or car.accel_cmd):
             downhill = -GRAVITY * springs.slope(car)
             speed = max(car.min_speed, min(car.max_speed, car.speed + downhill * DT))
             heading = math.radians(car.angle)

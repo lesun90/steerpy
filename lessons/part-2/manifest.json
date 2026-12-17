@@ -2,5 +2,10 @@
   "title": "Part 2: MPC - A Driver Who Knows the Car",
   "post": "https://work.withduong.com/2026/03/part-2-mpc-a-driver-who-knows-the-car/",
   "model": "kinematic",
-  "expect": "The car holds about 6 m/s through the sharp turns and starts steering before each one."
+  "expect": "The car holds about 6 m/s through the sharp turns and starts steering before each one.",
+  "try": [
+    {"file": "controller.py", "name": "USE_OPTIMIZER", "value": "False", "effect": "picks from random guesses, so the steering shakes"},
+    {"file": "controller.py", "name": "W_LAT", "value": "0.5", "effect": "steers less and drifts farther from the middle"},
+    {"file": "planner.py", "name": "target_speed", "value": "9.0", "effect": "drives faster and still holds the road"}
+  ]
 }

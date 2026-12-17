@@ -2,5 +2,10 @@
   "title": "Part 0: Meet SteerPy: A Simulator You Can Break Without Consequences",
   "post": "https://work.withduong.com/2026/03/part-0-meet-steerpy-a-simulator-you-can-break-without-consequences/",
   "model": "kinematic",
-  "expect": "The car speeds up while turning right, and leaves the road after a few seconds. The controller ignores the planner's line."
+  "expect": "The car speeds up while turning right, and leaves the road after a few seconds. The controller ignores the planner's line.",
+  "try": [
+    {"file": "controller.py", "name": "steer_cmd", "value": "0.0", "effect": "goes straight on at the first corner"},
+    {"file": "controller.py", "name": "steer_cmd", "value": "-0.2", "effect": "turns left instead of right"},
+    {"file": "controller.py", "name": "accel_cmd", "value": "1.0", "effect": "reaches top speed sooner"}
+  ]
 }

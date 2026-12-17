@@ -5,10 +5,12 @@ export const TIME_LIMIT_MS = 2000;
 export class Stopped extends Error {}
 
 export class SimClient {
-  /** onLog(type, text): print() output. onStop(reason): 'timeout', or the message of a crash. */
-  constructor(onLog, onStop) {
-    this.onLog = onLog;
-    this.onStop = onStop;
+  /**
+   * on.log(type, text): print() output. on.progress(share): how much of Python is downloaded, 0 to 1.
+   * on.stopped(reason): 'timeout', or the message of a crash.
+   */
+  constructor(on) {
+    this.on = on;
     this.worker = null;
     this.pending = new Map();
     this.nextId = 1;
@@ -35,10 +37,14 @@ export class SimClient {
     });
   }
 
-  _receive({ id, reply, failure, busy, log }) {
+  _receive({ id, reply, failure, busy, log, progress }) {
     if (log) {
       // does not count as progress: an endless loop can print forever
-      for (const [type, text] of log) this.onLog(type, text);
+      for (const [type, text] of log) this.on.log(type, text);
+      return;
+    }
+    if (progress !== undefined) {
+      this.on.progress(progress);
       return;
     }
     if (busy !== undefined) this.busy = busy;
@@ -65,7 +71,7 @@ export class SimClient {
 
   _stop(reason) {
     this._end();
-    this.onStop(reason);
+    this.on.stopped(reason);
   }
 
   _end() {

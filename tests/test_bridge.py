@@ -38,6 +38,57 @@ class Requests(unittest.TestCase):
         self.assertEqual(len(reply["samples"]), 5)
         self.assertNotIn("lidar", reply["state"])
 
+    def test_samples_have_what_the_plots_need(self):
+        reply = self.ask("step", count=2)
+        time, speed, steer, target, x, y, heading = reply["samples"][-1]
+        state = reply["state"]
+        self.assertEqual([time, speed, steer, x, y, heading], [state[k] for k in ("time", "speed", "steer_angle_deg", "x", "y", "heading_deg")])
+        self.assertEqual((target, state["target_speed"]), (5.0, 5.0))
+        self.assertGreater(reply["step_ms"], 0)
+
+    def test_no_target_speed_without_a_line_that_has_one(self):
+        plain = "def planner(car, world):\n    return [(0, 0), (1, 1)]\ndef controller(car, line):\n    return [0, 0]\n"
+        self.ask("apply_code", files={"planner.py": plain, "controller.py": plain})
+        self.assertIsNone(self.ask("step", count=1)["state"]["target_speed"])
+
+    def test_ground_arrives_in_parts(self):
+        smooth = self.ask("ground")
+        self.assertEqual((smooth["patches"], smooth["next"], smooth["features"]), ([], None, []))
+
+        source = self.ask("edit_world", source=PART1["world_config.py"], terrain="bumpy")["source"]
+        self.ask("restart", files={"world_config.py": source})
+        reply = first = self.ask("ground")
+        patches = dict(first["patches"])
+        while reply["next"] is not None:
+            reply = self.ask("ground", start=reply["next"])
+            patches.update(reply["patches"])
+        terrain = self.bridge.sim.terrain
+        self.assertEqual(sorted(patches), terrain.fine_cells())
+        self.assertEqual(first["features"], [list(feature) for feature in terrain.features()])
+
+        grid, cell = first["grid"], terrain.fine_cells()[50]
+        corner = grid["heights"][cell], grid["heights"][cell + 1 + grid["columns"]]
+        self.assertEqual((patches[cell][0], patches[cell][-1]), corner)
+        x = grid["x0"] + cell % grid["columns"] * grid["spacing"]
+        y = grid["y0"] + cell // grid["columns"] * grid["spacing"]
+        self.assertAlmostEqual(patches[cell][7], terrain.height(x + 1.0, y + 0.5), places=3)
+
+    def test_path_edits(self):
+        square = [[0, 0], [40, 0], [40, 40], [0, 40]]
+        preview = self.ask("preview_path", waypoints=square)
+        source = self.ask("edit_world", source="obstacles = [(1, 2, 3, 4, 5)]\n", waypoints=square, obstacles=[])["source"]
+        self.assertEqual(self.ask("restart", files={"world_config.py": source})["world"]["path"], preview["path"])
+        self.assertEqual(self.bridge.sim.road.obstacles, [])
+        self.assertGreater(preview["tightest_turn"], preview["car_turn"])
+        self.assertEqual(self.ask("edit_world", source="waypoints = [", waypoints=square)["error"]["line"], 1)
+
+    def test_track_of_a_file_is_what_the_world_becomes(self):
+        rows = [[30, 2, 2.5, 1.25, -136.2], [10, 0, 2, 1, 0]]
+        source = self.ask("edit_world", source="waypoints = [(0, 0), (40, 0), (40, 40)]\n", obstacles=rows)["source"]
+        self.assertEqual(self.ask("track", source=source), {"waypoints": [[0, 0], [40, 0], [40, 40]], "obstacles": rows})
+        world = self.ask("restart", files={"world_config.py": source})["world"]
+        self.assertEqual([list(obstacle.values()) for obstacle in world["obstacles"]], rows)
+
     def test_lidar_only_when_asked(self):
         reply = self.ask("step", count=1, lidar=True)
         self.assertEqual(len(reply["state"]["lidar"]), 24)

@@ -1,16 +1,18 @@
 // Opens the real page in Chrome and uses it as a reader would.
 //   cd tests/browser && npm install && npm test [flow ...]
-// Set CHROME to the browser if it is not at /usr/bin/google-chrome.
+// CHROME: the browser, if not /usr/bin/google-chrome. SHOTS: a folder for pictures of failures and layouts.
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const puppeteer = require('puppeteer-core');
 
 const ROOT = path.resolve(__dirname, '../..');
+const AT_ONCE = Math.max(1, Math.min(6, os.availableParallelism() >> 1));
+const FLOW_LIMIT_S = Number(process.env.FLOW_LIMIT_S ?? 90);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
-const fixture = name => fs.readFileSync(path.join(ROOT, 'tests/fixtures/part1', name), 'utf8');
-const LAPS = { 'world_config.py': fixture('world_config.py'), 'planner.py': fixture('planner.py'), 'controller.py': fixture('controller.py') };
 
 const server = http.createServer((request, response) => {
   const file = path.join(ROOT, path.normalize(decodeURIComponent(request.url.split('?')[0])));
@@ -26,30 +28,47 @@ class Reader {
 
   async open(query = '') {
     await this.page.goto(this.url + query);
-    await this.until(() => document.getElementById('loadOverlay').style.display === 'none' && window.steerpy.player.state, 60000);
+    await this.loaded();
   }
+  loaded() { return this.until(() => document.getElementById('loading').hidden && window.steerpy.player.state, 60000); }
+  /** Only the flows about the 3D view need it; without it the others are faster. */
+  without3D() { return this.page.evaluateOnNewDocument(() => localStorage.setItem('steerpy.show3d', 'off')); }
   until(condition, timeout = 10000, ...args) { return this.page.waitForFunction(condition, { timeout, polling: 50 }, ...args); }
-  click(id) { return this.page.evaluate(id => document.getElementById(id).click(), id); }
+  click(selector) { return this.page.evaluate(selector => document.querySelector(selector).click(), selector); }
   text(id) { return this.page.evaluate(id => document.getElementById(id).textContent, id); }
+  hidden(id) { return this.page.evaluate(id => document.getElementById(id).hidden, id); }
+  code(name) { return this.page.evaluate(name => window.steerpy.editor.getCode(name), name); }
   write(files) { return this.page.evaluate(files => { for (const [n, t] of Object.entries(files)) window.steerpy.editor.setCode(n, t); }, files); }
-  /** Leave every field by clicking on the world, so that keys reach the page. */
+  replace(name, before, after) {
+    return this.page.evaluate((name, before, after) => {
+      const { editor } = window.steerpy;
+      editor.setCode(name, editor.getCode(name).replace(before, after));
+    }, name, before, after);
+  }
   leaveFields() { return this.page.evaluate(() => document.activeElement.blur()); }
   player() {
     return this.page.evaluate(() => {
-      const { state, paused, started, limits, settings, model, manual, speed, world } = window.steerpy.player;
-      return { ...state, paused, started, limits, settings, model, manual, rate: speed, world };
+      const { state, paused, problem, started, limits, settings, model, manual, speed, world } = window.steerpy.player;
+      return { ...state, paused, problem, started, limits, settings, model, manual, rate: speed, world };
     });
   }
   async set(id, value) {
     await this.page.evaluate((id, value) => {
       const input = document.getElementById(id);
-      input.value = value;
+      if (input.type === 'checkbox') input.checked = value;
+      else input.value = value;
       input.dispatchEvent(new Event('change'));
     }, id, value);
   }
-  async error(id) {
-    await this.until(id => document.getElementById(id).style.display === 'block', 10000, id);
-    return this.text(id);
+  async press(...keys) {
+    const { keyboard } = this.page;
+    for (const key of keys.slice(0, -1)) await keyboard.down(key);
+    await keyboard.press(keys.at(-1));
+    for (const key of keys.slice(0, -1)) await keyboard.up(key);
+  }
+  async error() {
+    await this.until(() => !document.getElementById('error').hidden);
+    return `${await this.text('errorPlace')}: ${await this.text('errorMessage')}`;
   }
   /** Run steps while paused and return where the car ends up. */
   async steps(count) {
@@ -61,39 +80,60 @@ class Reader {
       return [player.state.x, player.state.y, player.state.heading_deg, player.state.speed];
     }, count);
   }
+  /** Parts of the page that stick out of the window, or out of the card they are in. */
+  outside() {
+    return this.page.evaluate(() => {
+      const seen = element => element.checkVisibility({ visibilityProperty: true }) && element.getBoundingClientRect().width > 0;
+      const bad = [];
+      for (const element of document.querySelectorAll('#app button, #app select, #app .card, #app canvas, #app h1, #app h2, #app .status, #app .value, #app p, #edited')) {
+        if (!seen(element) || element.closest('#tabs, #handles, dialog:not([open]), details:not([open]) > div')) continue;
+        const box = element.getBoundingClientRect();
+        const frame = element.closest('dialog') ? { left: 0, right: innerWidth, top: -1e6, bottom: 1e6 } : { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
+        const card = element.parentElement.closest('.card, h1')?.getBoundingClientRect();
+        const inside = limits => box.left >= limits.left - 1 && box.right <= limits.right + 1 && box.top >= limits.top - 1 && box.bottom <= limits.bottom + 1;
+        if (!inside(frame) || (card && !inside(card) && !element.closest('details > div'))) bad.push(element.id || element.className || element.textContent.slice(0, 20));
+      }
+      return bad;
+    });
+  }
 }
 
 const controller = body => `def controller(car, trajectory):\n    ${body}\n`;
 const flows = {
   async drive(reader) {
-    await reader.open();
-    await reader.write(LAPS);
-    await reader.click('btnRestartScenario');
-    await reader.until(() => window.steerpy.player.state.time > 8, 25000);
-    const { speed, off_path, rate } = await reader.player();
+    await reader.without3D();
+    await reader.open('?lesson=part-1');
+    await reader.until(() => window.steerpy.player.state.time > 6, 25000);
+    const { speed, off_path, rate, target_speed } = await reader.player();
     assert(Math.abs(speed - 5) < 0.5, `speed ${speed}`);
+    assert.equal(target_speed, 5);
     assert(off_path < 2, `off path by ${off_path}`);
     assert(rate > 0.9, `ran at ${rate} of real time`);
+    assert.match(await reader.text('speedValue'), /^[45]\.\d\d \/ 5\.0$/);
+    assert.match(await reader.text('status'), /Running/);
 
-    await reader.click('btnPause');
-    await reader.click('btnRestartScenario');
+    await reader.click('#pause');
+    await reader.click('#restart');
     await reader.until(() => window.steerpy.player.state.frame === 0);
+    assert.equal((await reader.player()).paused, true, 'a restart keeps the pause');
     const first = await reader.steps(90);
-    await reader.click('btnRestartScenario');
+    await reader.click('#restart');
     await reader.until(() => window.steerpy.player.state.frame === 0);
     assert.deepEqual(await reader.steps(90), first, 'a restart repeats the run exactly');
   },
 
   async endless(reader) {
+    await reader.without3D();
     await reader.open();
     const recover = async () => {
       await reader.write({ 'controller.py': controller('return [0.2, 0]') });
-      await reader.click('btnRunController');
+      await reader.click('#runAgain');
       await reader.until(() => window.steerpy.player.state?.speed > 0.1 && !window.steerpy.player.paused, 30000);
+      assert.equal(await reader.hidden('stopped'), true);
     };
     for (const body of ['while True: pass', 'while True: print("again")']) {
       await reader.write({ 'controller.py': controller(body) });
-      await reader.click('btnRunController');
+      await reader.click('#run');
       // the page must keep drawing while the code hangs
       const frames = await reader.page.evaluate(async () => {
         let count = 0;
@@ -102,230 +142,510 @@ const flows = {
         return count;
       });
       assert(frames > 20, `only ${frames} frames in the second of the hang`);
-      const error = await reader.page.waitForFunction(() => [...document.querySelectorAll('.error-bar')]
-        .find(bar => bar.style.display === 'block')?.textContent, { timeout: 8000 });
-      assert.match(await error.jsonValue(), /2 seconds/);
+      await reader.until(() => !document.getElementById('stopped').hidden, 8000);
+      assert.match(await reader.text('stopped'), /2 seconds/);
+      await reader.until(() => /too slow/.test(document.getElementById('status').textContent));
       await recover();
     }
-    const lines = await reader.page.evaluate(() => document.getElementById('console').children.length);
-    assert(lines <= 500, `${lines} console lines`);
+    const lines = await reader.page.evaluate(() => document.getElementById('log').children.length);
+    assert(lines <= 500, `${lines} log lines`);
 
     // an endless file that was saved must not lock the reader out
     await reader.write({ 'controller.py': 'while True: pass\n' });
-    await reader.page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true })));
+    await reader.press('Control', 's');
     await reader.page.goto(reader.url);
-    await reader.until(() => /2 seconds/.test(document.getElementById('errBar').textContent), 60000);
+    await reader.until(() => /2 seconds/.test(document.getElementById('stopped').textContent), 60000);
     await recover();
   },
 
   async errors(reader) {
+    await reader.without3D();
     await reader.open();
     const cases = [
-      ['controller.py', 'btnRunController', 'controllerErrBar', 'def controller(car, trajectory):\n    x = 1\n    return [x, oops]\n', /line 3.*oops/],
-      ['planner.py', 'btnRunPlanner', 'plannerErrBar', 'def planner(car)\n    pass\n', /line 1/],
-      ['world_config.py', 'btnApplyWorld', 'worldErrorBar', 'waypoints = 5\n', /line 1.*waypoints/],
-      ['car_models.py', 'btnRunModel', 'modelErrBar', 'x = 1\n', /step\(state, dt\)/],
-      ['car_config.py', 'btnApplyCfg', 'cfgErrBar', 'car_config = 1\n', /car_config/],
+      ['controller.py', 'def controller(car, trajectory):\n    x = 1\n    return [x, oops]\n', /line 3.*oops/],
+      ['planner.py', 'def planner(car)\n    pass\n', /line 1/],
+      ['world_config.py', 'waypoints = 5\n', /line 1.*waypoints/],
+      ['car_models.py', 'x = 1\n', /step\(state, dt\)/],
+      ['car_config.py', 'car_config = 1\n', /car_config/],
+      ['simulate_one_step.py', 'def simulate_one_step(car, world_model):\n    pass\n    (', /line 3/],
     ];
-    for (const [name, run, bar, code, message] of cases) {
-      const before = await reader.page.evaluate(name => window.steerpy.editor.getCode(name), name);
+    for (const [name, code, message] of cases) {
+      const before = await reader.code(name);
       await reader.write({ [name]: code });
-      await reader.click(run);
-      const text = await reader.error(bar);
+      await reader.click('#run');
+      const text = await reader.error();
       assert.match(text, message, name);
-      assert(await reader.page.$eval(`#${bar}`, bar => !bar.parentElement.hidden), `${name} is open`);
-      assert.equal((await reader.player()).paused, true, `${name} pauses`);
-      if (/line/.test(text)) assert.equal((await reader.page.$$('.error-line')).length, 1, `${name} line is marked`);
+      assert.equal(await reader.page.evaluate(() => window.steerpy.editor.activeFile()), name, `${name} is open`);
+      const { paused, problem } = await reader.player();
+      assert.deepEqual([paused, problem], [true, 'error'], `${name} stops the car`);
+      if (/line \d/.test(text)) assert.equal((await reader.page.$$('.error-line')).length, 1, `${name} line is marked`);
       await reader.write({ [name]: before });
-      await reader.click(run);
-      await reader.until(bar => document.getElementById(bar).style.display === 'none' && !window.steerpy.player.paused, 10000, bar);
+      await reader.click('#run');
+      await reader.until(() => document.getElementById('error').hidden && !window.steerpy.player.paused);
     }
+    // an error while a page loads: the rest of the code must work after the fix
+    await reader.write({ 'planner.py': 'oops\n', 'controller.py': controller('return [0.5, 0]') });
+    await reader.press('Control', 's');
+    await reader.open();
+    assert.match(await reader.error(), /planner\.py, line 1/);
+    await reader.write({ 'planner.py': 'def planner(car, world_model):\n    return []\n' });
+    await reader.click('#run');
+    await reader.until(() => window.steerpy.player.state.speed > 1);
   },
 
   async controls(reader) {
     const { page } = reader;
     const { keyboard } = page;
+    await reader.without3D();
     await reader.open();
     await reader.leaveFields();
     await keyboard.press('Space');
     assert.equal((await reader.player()).paused, true);
     const { frame } = await reader.player();
-    await reader.click('btnStepFloat');
-    await reader.until(frame => window.steerpy.player.state.frame === frame + 1, 5000, frame);
+    await reader.click('#step');
+    await reader.until(frame => window.steerpy.player.state.frame > frame, 5000, frame);
+
+    // after a mouse click on a button, Space still pauses and resumes
+    await page.click('#restart');
+    await reader.until(() => window.steerpy.player.state.frame === 0);
+    await keyboard.press('Space');
+    assert.equal((await reader.player()).paused, false);
 
     // manual driving
-    await reader.click('btnRestartScenario');
-    await reader.click('btnControlMode');
-    await keyboard.press('Space');
+    await reader.set('driver', 'keys');
+    assert.match(await reader.text('toastText'), /arrow keys/);
     await keyboard.down('ArrowUp');
     await keyboard.down('ArrowRight');
     await reader.until(() => window.steerpy.player.state.speed > 1 && window.steerpy.player.state.steer_angle_deg > 5);
     await keyboard.up('ArrowUp');
     await keyboard.up('ArrowRight');
 
-    // Ctrl+Enter in a code tab gives control back to the code
-    await page.focus('#paneUpdate textarea:not(#editor)');
-    await keyboard.down('Control'); await keyboard.press('Enter'); await keyboard.up('Control');
+    // Ctrl+Enter in the editor gives control back to the code
+    await page.focus('#editor .CodeMirror textarea');
+    await reader.press('Control', 'Enter');
     await reader.until(() => window.steerpy.player.manual === null);
 
-    // typing in the editor must not pause or zoom
-    await page.keyboard.type('# - +');
+    // typing in the editor must not pause or zoom; Ctrl+S keeps the code across a reload, under the old keys
+    await keyboard.type('# - +');
     assert.equal((await reader.player()).paused, false);
-
-    // Ctrl+S keeps the code across a reload, under the old keys
-    await keyboard.down('Control'); await keyboard.press('s'); await keyboard.up('Control');
-    await reader.until(() => /Saved/.test(document.getElementById('console').textContent));
-    const saved = await page.evaluate(() => localStorage.getItem('steerpy.v3.simulate_one_step.py'));
-    assert(saved.includes('# - +'));
+    await reader.press('Control', 's');
+    await reader.until(() => localStorage.getItem('steerpy.v3.controller.py')?.includes('# - +'));
+    const saved = await page.evaluate(() => localStorage.getItem('steerpy.v3.controller.py'));
     await reader.open();
-    assert.equal(await page.evaluate(() => window.steerpy.editor.getCode('simulate_one_step.py')), saved);
+    assert.equal(await reader.code('controller.py'), saved);
 
     // settings
+    await page.click('#openSettings');
     await reader.set('friction', 0.4);
     await reader.set('cfgMaxSpeed', 7);
     await reader.set('vehLength', 99);
     await reader.until(() => window.steerpy.player.limits.max_speed === 7 && window.steerpy.player.limits.length === 8);
     assert.equal((await reader.player()).settings.friction, 0.4);
-    await reader.click('btnResetCfg');
+    await reader.click('#copyLimits');
     await reader.until(() => /"max_speed": 7,/.test(window.steerpy.editor.getCode('car_config.py')));
-
-    await reader.click('chipSensors');
-    await reader.until(() => /\dm$/.test(document.getElementById('sR').textContent));
-
+    await reader.set('showLidar', true);
+    await reader.until(() => /\d m$/.test(document.querySelector('[data-beam="270"]').textContent));
     for (const model of ['bicycle', 'ackermann', 'drift', 'custom', 'kinematic']) {
-      await page.evaluate(model => [...document.querySelectorAll('#modelChipsRow .chip')].find(c => c.textContent === model).click(), model);
-      await reader.until(model => document.getElementById('hudModel').textContent === model, 5000, model);
+      await reader.set('model', model);
+      await reader.until(model => window.steerpy.player.model === model, 5000, model);
     }
+    await reader.set('timeScale', '2');
+    assert.equal(await page.evaluate(() => window.steerpy.player.timeScale), 2);
+    await keyboard.press('Escape');
+    assert.equal(await page.$eval('#settings', dialog => dialog.open), false);
 
-    await page.evaluate(() => document.querySelector('[data-worldtab=random]').click());
-    await reader.click('btnGenerateRandomWorld');
-    await reader.until(() => /Random world: length/.test(document.getElementById('console').textContent));
-    assert.equal((await reader.player()).world.waypoints.length, 6);
-
-    // view
-    await reader.leaveFields();
-    await keyboard.type('+');
-    assert.equal(await page.evaluate(() => window.steerpy.view.zoom.toFixed(1)), '1.1');
-    const box = await page.$eval('#sim', canvas => { const { x, y, width, height } = canvas.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; });
-    await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 60, box.y + 20); await page.mouse.up();
-    assert.deepEqual(await page.evaluate(() => [window.steerpy.view.panX, window.steerpy.view.panY]), [60, 20]);
-
-    // files
-    const file = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'steerpy-')), 'mine.py');
+    // files: the More menu opens a file in a tab, imports and exports it
+    await page.click('#more summary');
+    await page.evaluate(() => [...document.querySelectorAll('#moreFiles button')].find(b => b.textContent.startsWith('simulate_one_step')).click());
+    assert.equal(await page.$eval('#tabs [aria-selected=true]', tab => tab.dataset.file), 'simulate_one_step.py');
+    await page.evaluate(() => window.steerpy.editor.openFile('controller.py'));
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'steerpy-')), 'mine.py');
     fs.writeFileSync(file, controller('return [0.3, 0]'));
-    await page.evaluate(() => document.querySelector('[data-pane=paneController]').click());
-    const [chooser] = await Promise.all([page.waitForFileChooser(), page.click('#btnImportController')]);
+    await page.click('#more summary');
+    const [chooser] = await Promise.all([page.waitForFileChooser(), page.click('#importFile')]);
     await chooser.accept([file]);
     await reader.until(() => /return \[0\.3, 0\]/.test(localStorage.getItem('steerpy.v3.controller.py')));
     fs.rmSync(path.dirname(file), { recursive: true });
-    await reader.click('btnExportController');
-    await reader.until(() => /Exported controller_\d{8}_\d{6}\.py/.test(document.getElementById('console').textContent));
+    await reader.click('#exportFile');
+    await reader.until(() => /controller_\d{8}_\d{6}\.py/.test(document.getElementById('toastText').textContent));
+
+    // reset and undo
+    await reader.click('#reset');
+    await reader.until(() => /back to the original/.test(document.getElementById('toastText').textContent));
+    assert.match(await reader.code('controller.py'), /accel_cmd = 0\.0/);
+    assert.equal((await reader.player()).limits.max_speed, 10);
+    await reader.click('#undo');
+    await reader.until(() => /return \[0\.3, 0\]/.test(window.steerpy.editor.getCode('controller.py')));
+
+    // keyboard only: tabs, then the editor and out of it again
+    await page.focus('#tabs [aria-selected=true]');
+    await keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.file), 'planner.py');
+    await page.focus('#editor .CodeMirror textarea');
+    await keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
   },
 
   async lessons(reader) {
     const { page } = reader;
-    const lessonState = () => reader.text('lessonState');
-    const keys = () => page.evaluate(() => Object.keys(localStorage).sort());
+    const keys = () => page.evaluate(() => Object.keys(localStorage).filter(key => key !== 'steerpy.show3d').sort());
     const atTwoSeconds = async () => {
       await reader.until(() => window.steerpy.player.history.length > 120, 20000);
       return page.evaluate(() => window.steerpy.player.history[119]);
     };
+    await reader.without3D();
 
     // the sandbox has the reader's own code
     await reader.open();
     await reader.write({ 'controller.py': controller('return [0.9, 0]  # mine') });
-    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true })));
+    await reader.press('Control', 's');
     await reader.until(() => localStorage.getItem('steerpy.v3.controller.py')?.includes('# mine'));
     const sandboxKeys = await keys();
 
     await reader.open('?lesson=part-1');
-    assert.match(await reader.text('lessonTitle'), /^Part 1/);
-    assert.match(await page.$eval('#lessonPost', link => link.href), /\/part-1-pid/);
-    assert.equal(await lessonState(), 'Same as the post');
+    assert.match(await reader.text('title'), /^Part 1/);
+    assert.match(await page.$eval('#post', link => link.href), /\/part-1-pid/);
+    assert.equal(await reader.hidden('edited'), true);
     const first = await atTwoSeconds();
 
-    // change one constant, see it work, and find it again after a reload
-    await page.evaluate(() => {
-      const { editor } = window.steerpy;
-      editor.setCode('controller.py', editor.getCode('controller.py').replace('KP_SPEED = 0.30', 'KP_SPEED = 0.02'));
-    });
-    assert.equal(await lessonState(), 'Changed by you');
+    // change one constant with a button, see it work, and find it again after a reload
+    await reader.click('#suggestions button');
+    await reader.until(() => /settles just below/.test(document.getElementById('toastText').textContent));
+    assert.match(await reader.code('controller.py'), /^KI_SPEED = 0$/m);
+    assert.equal(await reader.hidden('edited'), false);
     await reader.set('friction', 0.5);
-    await reader.click('btnRunController');
-    await reader.until(() => /applied/.test(document.getElementById('console').textContent));
     assert.deepEqual(await keys(), ['steerpy.lesson.part-1.controller.py', ...sandboxKeys], 'only the changed file is saved');
     await reader.open('?lesson=part-1');
-    assert.equal(await lessonState(), 'Changed by you');
+    assert.equal(await reader.hidden('edited'), false);
     assert.notDeepEqual(await atTwoSeconds(), first);
 
-    await reader.click('btnLessonReset');
-    await reader.until(() => /Back to the code from the post/.test(document.getElementById('console').textContent));
-    assert.equal(await lessonState(), 'Same as the post');
+    await reader.click('#reset');
+    await reader.until(() => /from the post are back/.test(document.getElementById('toastText').textContent));
+    assert.equal(await reader.hidden('edited'), true);
     assert.deepEqual(await keys(), sandboxKeys);
     assert.equal((await reader.player()).settings.friction, 0.16);
-    assert.equal(await reader.text('frictionVal'), '0.16');
     assert.deepEqual(await atTwoSeconds(), first, 'the lesson repeats exactly');
 
     // reset also recovers from an endless loop
     await reader.write({ 'controller.py': controller('while True: pass') });
-    await reader.click('btnRunController');
+    await reader.click('#run');
     await reader.until(() => !window.steerpy.player.started, 8000);
-    await reader.click('btnLessonReset');
+    await reader.click('#reset');
     await reader.until(() => window.steerpy.player.started && window.steerpy.player.state.speed > 1, 30000);
 
     for (const id of ['part-0', 'part-2']) {
       await reader.open(`?lesson=${id}`);
       await reader.until(() => window.steerpy.player.state.speed > 3, 20000);
-      assert.equal(await lessonState(), 'Same as the post');
+      assert.equal(await reader.hidden('edited'), true);
     }
 
     // an unknown lesson opens the sandbox and says so
     for (const id of ['part-99', '../src']) {
       await reader.open(`?lesson=${id}`);
-      assert((await reader.text('lessonTitle')).includes(`no lesson named “${id}”`));
-      assert((await page.evaluate(() => window.steerpy.editor.getCode('controller.py'))).includes('# mine'));
+      assert((await reader.text('tryTitle')).includes(`no lesson named “${id}”`));
+      assert((await reader.code('controller.py')).includes('# mine'));
     }
   },
 
+  /** The track controls change only world_config.py, and the car drives on the result. */
+  async track(reader) {
+    const { page } = reader;
+    const waypoints = () => page.evaluate(() => window.steerpy.player.world.waypoints);
+    const written = async () => [...(await reader.code('world_config.py')).matchAll(/^ +\((-?[\d.]+), (-?[\d.]+)\),/gm)].map(m => [Number(m[1]), Number(m[2])]);
+    const runs = () => reader.until(() => window.steerpy.player.state.speed > 2 && window.steerpy.player.state.off_path < 1 && !window.steerpy.player.paused);
+    const point = i => page.evaluate(i => {
+      const { x, y, width, height } = document.querySelectorAll('#handles button')[i].getBoundingClientRect();
+      return [x + width / 2, y + height / 2];
+    }, i);
+    await reader.without3D();
+    await reader.open('?lesson=part-1');
+    const original = await reader.code('world_config.py');
+
+    for (const name of ['S-bends', 'Hairpins']) {
+      await reader.set('preset', name);
+      await reader.until(name => document.getElementById('toastText').textContent.startsWith(name), 10000, name);
+      assert.deepEqual(await waypoints(), await written());
+      assert.equal(await page.$eval('#preset', select => select.value), name);
+      await runs();
+    }
+    await page.click('[data-terrain=bumpy]');
+    await reader.until(() => window.steerpy.player.world.terrain === 'bumpy' && window.steerpy.player.ground);
+    assert.match(await reader.code('world_config.py'), /^terrain = "bumpy"$/m);
+    await reader.until(() => Math.max(...window.steerpy.player.state.wheel_ground) > 0.05);
+    assert((await page.evaluate(() => window.steerpy.player.ground.patches.size)) > 100);
+    await page.click('[data-terrain=smooth]');
+    await reader.until(() => window.steerpy.player.world.terrain === 'smooth');
+    await reader.set('preset', 'Lesson track');
+    await reader.until(original => window.steerpy.editor.getCode('world_config.py') === original, 5000, original);
+    assert.equal(await reader.hidden('edited'), true);
+
+    // the path editor: drag a point, add one, remove one, undo
+    await page.click('#editPath');
+    await reader.until(() => document.getElementById('bigView').classList.contains('editing') && !document.getElementById('bigView').hidden);
+    const before = await waypoints();
+    assert.equal((await page.$$('#handles button')).length, before.length);
+    let [x, y] = await point(12);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 5, y + 30, { steps: 4 });
+    await page.mouse.up();
+    const [a, b] = [await point(1), await point(2)];
+    await page.mouse.click((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    assert.equal((await page.$$('#handles button')).length, before.length + 1);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Delete');
+    assert.equal((await page.$$('#handles button')).length, before.length);
+    await page.click('#undoPoint');
+    assert.equal((await page.$$('#handles button')).length, before.length + 1);
+    assert.equal((await reader.player()).paused, true);
+    await page.click('#closeBig');
+    await reader.until(() => /saved in world_config/.test(document.getElementById('toastText').textContent));
+    const after = await waypoints();
+    assert.equal(after.length, before.length + 1);
+    assert.deepEqual(after, await written());
+    assert(after[13][1] < before[12][1] - 3, 'the dragged point moved down');
+    assert.equal(await page.$eval('#preset', select => select.value), 'Custom');
+    await runs();
+    await reader.click('#undo');
+    await reader.until(original => window.steerpy.editor.getCode('world_config.py') === original, 5000, original);
+
+    // a turn that the car cannot follow is reported
+    await page.click('#editPath');
+    await reader.until(() => document.getElementById('bigView').classList.contains('editing') && !document.getElementById('bigView').hidden);
+    [x, y] = await point(1);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 40, y - 60, { steps: 4 });
+    await page.mouse.up();
+    await reader.until(() => /^Too tight/.test(document.getElementById('bigText').textContent));
+    await page.keyboard.press('Escape');
+    assert.equal(await reader.hidden('bigView'), true);
+    assert.equal(await reader.code('world_config.py'), original, 'Escape throws the changes away');
+
+    // the live view, and a random track
+    await page.click('#enlarge');
+    await reader.until(() => /^car /.test(document.getElementById('bigText').textContent));
+    await page.click('#closeBig');
+    await reader.click('#randomize');
+    await reader.until(() => /^Random track: length/.test(document.getElementById('toastText').textContent));
+    assert.equal((await waypoints()).length, 6);
+    const { length } = (await reader.player()).world.obstacles;      // 10 wanted; a place without room stays empty
+    assert(length >= 6 && length <= 10, `${length} obstacles`);
+  },
+
+  /** The sandbox starts without obstacles. With them, the car that drives into one stops, and the page says so. */
+  async obstacles(reader) {
+    const { page } = reader;
+    const world = async () => (await reader.player()).world;
+    await reader.without3D();
+    await reader.open('');
+    assert.equal(await page.$eval('#preset', select => select.value), 'Default track');
+    const free = await world();
+    assert.equal(free.obstacles.length, 0);
+
+    // code that follows the middle of the road
+    await page.evaluate(async () => {
+      for (const file of ['planner.py', 'controller.py']) {
+        window.steerpy.editor.setCode(file, await (await fetch('lessons/part-1/' + file)).text());
+      }
+    });
+    await page.click('#run');
+    await reader.until(() => window.steerpy.player.state.speed > 2);
+    await reader.set('preset', 'Default + obstacles');
+    await reader.until(() => window.steerpy.player.world.obstacles.length === 10);
+    assert.deepEqual((await world()).path, free.path);
+    assert.equal(await page.$eval('#preset', select => select.value), 'Default + obstacles');
+
+    await reader.until(() => document.getElementById('status').textContent.startsWith('Hit an obstacle'), 15000);
+    await reader.until(() => /The car hit an obstacle at [\d.]+ m\/s/.test(document.getElementById('log').textContent));
+    await reader.until(() => Math.abs(window.steerpy.player.state.speed) < 0.5);
+    assert.equal((await reader.player()).paused, false);
+
+    await reader.set('preset', 'Default track');
+    await reader.until(() => window.steerpy.player.world.obstacles.length === 0);
+    await reader.until(() => document.getElementById('status').textContent.startsWith('Running'));
+
+    // the choice is still there on the next visit, and so is a track of one's own
+    const chosen = () => page.$eval('#preset', select => select.value);
+    const key = 'steerpy.v3.world_config.py';
+    const saved = () => page.evaluate(key => localStorage.getItem(key), key);
+    const visitWith = async text => {
+      await page.evaluate((key, text) => localStorage.setItem(key, text), key, text);
+      await reader.open('');
+    };
+    assert.equal(await saved(), null, 'the default is not stored');
+    const original = await reader.code('world_config.py');
+    await reader.set('preset', 'Default + obstacles');
+    await reader.until(() => window.steerpy.player.world.obstacles.length === 10);
+    const withObstacles = await saved();
+    await reader.open('');
+    assert.equal(await chosen(), 'Default + obstacles');
+    await visitWith(original.replace('-43.93', '-40'));
+    assert.equal(await chosen(), 'Custom');
+
+    // earlier versions saved their default, obstacles included: that is not a choice
+    const rows = withObstacles.slice(withObstacles.indexOf('obstacles = ['));
+    const old = original.replace('meters.\n', 'meters.\n# Auto-generated random world.\n').replace('obstacles = []\n', rows);
+    assert.equal(createHash('md5').update(old).digest('hex'), '4d0035e0687886c5c4f87f59d89bdf69', 'the file that was published');
+    await visitWith(old);
+    assert.equal(await chosen(), 'Default track');
+    assert.equal((await world()).obstacles.length, 0);
+  },
+
+  /** The 3D view draws, turns, and can be missing without harm. */
+  async scene(reader) {
+    const { page } = reader;
+    await reader.open('?lesson=part-1');
+    await reader.until(() => window.steerpy.view3d.scene?.landscape && window.steerpy.player.state.time > 0.5, 30000);
+    const view = () => page.evaluate(() => ({ ...window.steerpy.view3d.scene.view }));
+    const pixels = await page.evaluate(async () => {
+      const { view3d, player } = window.steerpy;
+      player.setPaused(true);
+      const box = document.getElementById('stage').getBoundingClientRect();
+      view3d.scene.draw(player, { left: box.left, top: box.top, width: box.width, height: box.height });
+      const small = Object.assign(document.createElement('canvas'), { width: 64, height: 40 }).getContext('2d');
+      small.drawImage(document.getElementById('scene'), 0, 0, 64, 40);
+      return new Set([...small.getImageData(0, 0, 64, 40).data].map(value => value >> 4)).size;
+    });
+    assert(pixels > 6, 'the picture is not empty');
+
+    const box = await page.$eval('#stage', stage => { const { x, y, width, height } = stage.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; });
+    const before = await view();
+    await page.mouse.move(box.x, box.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 80, box.y + 40, { steps: 3 });
+    await page.mouse.up();
+    await page.mouse.wheel({ deltaY: -120 });
+    await reader.until(() => window.steerpy.view3d.scene.view.zoom < 1);
+    const after = await view();
+    assert(after.around < before.around && after.up > before.up);
+    await page.click('[data-camera=side]');
+    assert.equal((await view()).around, 90);
+
+    // Settings can turn it off; everything else goes on
+    await page.evaluate(() => window.steerpy.player.setPaused(false));
+    await reader.set('show3d', false);
+    assert.match(await reader.text('viewHint'), /3D view is off/);
+
+    // a browser without WebGL
+    await page.evaluateOnNewDocument(() => {
+      localStorage.removeItem('steerpy.show3d');
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : real.call(this, type, ...rest); };
+    });
+    await reader.open('?lesson=part-1');
+    await reader.until(() => /3D is not available/.test(document.getElementById('viewHint').textContent));
+    await reader.replace('controller.py', 'KP_SPEED = 0.30', 'KP_SPEED = 0.10');
+    await reader.click('#run');
+    await reader.until(() => window.steerpy.player.state.speed > 1);
+    await reader.click('#reset');
+    await reader.until(() => /KP_SPEED = 0\.30/.test(window.steerpy.editor.getCode('controller.py')));
+  },
+
+  /** The editor comes from another server. Without it a plain text box has to do. */
+  async plainEditor(reader) {
+    const { page } = reader;
+    await reader.without3D();
+    const network = await page.createCDPSession();
+    await network.send('Network.enable');
+    await network.send('Network.setBlockedURLs', { urls: ['*codemirror*'] });
+    await reader.open('?lesson=part-1');
+    assert.equal(await page.$('.CodeMirror'), null);
+    await page.click('#tabs button:nth-child(2)');
+    assert.match(await page.$eval('#source', source => source.value), /^# planner\.py/);
+    assert.match(await reader.text('lineNumbers'), /^1\n2\n/);
+    await page.focus('#source');
+    await page.evaluate(() => document.getElementById('source').select());
+    await page.keyboard.type('def planner(car, world_model):\nreturn nowhere');
+    await reader.press('Control', 's');
+    assert.match(await reader.error(), /planner\.py, line 2/);
+    await reader.click('#reset');
+    await reader.until(() => window.steerpy.player.state.speed > 2);
+    assert.match(await page.$eval('#source', source => source.value), /^# planner\.py/);
+  },
+
   async packages(reader) {
+    await reader.without3D();
     await reader.open();
     await reader.write({
       'controller.py': 'import cvxpy as cp\nimport numpy as np\n\n\ndef controller(car, trajectory):\n'
         + '    u = cp.Variable(2)\n    cp.Problem(cp.Minimize(cp.sum_squares(u - np.array([0.5, 0.0])))).solve(solver=cp.CLARABEL)\n'
         + '    return [float(u.value[0]), float(u.value[1])]\n',
     });
-    await reader.click('btnRunController');
+    await reader.click('#run');
     await reader.until(() => window.steerpy.player.state.accel_cmd > 0.49 && window.steerpy.player.state.speed > 1, 60000);
   },
 };
 
+/** Nothing is cut off at this size, in any state. */
+async function checkLayout(reader, name, width, height) {
+  const { page } = reader;
+  const check = async state => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `${name}-${state}.png`) });
+    assert.deepEqual(await reader.outside(), [], state);
+  };
+  await reader.without3D();
+  await page.setViewport({ width, height });
+  await reader.open('?lesson=part-1');
+  await check('running');
+  await reader.click('#editPath');
+  await check('editing');
+  await reader.click('#cancelEdit');
+  await reader.click('#openSettings');
+  await check('settings');
+  await reader.click('#closeSettings');
+  if (width < 600) await reader.click('[data-view=code]');
+  await check('code');
+  await reader.write({ 'controller.py': controller('return [0, oops]') });
+  await reader.click('#run');
+  await reader.error();
+  await check('error');
+  await reader.write({ 'controller.py': controller('while True: pass') });
+  await reader.click('#run');
+  await reader.until(() => !document.getElementById('stopped').hidden, 8000);
+  await check('stopped');
+}
+for (const [name, ...size] of [['desktop', 1280, 720], ['half', 720, 800], ['phone', 390, 844], ['phone-bars', 390, 664], ['phone-small', 360, 640]]) {
+  flows['layout-' + name] = reader => checkLayout(reader, name, ...size);
+}
+
 async function run(name, url) {
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'],
+    executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true,
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
   });
   const started = Date.now();
   const page = await browser.newPage();
   const reader = new Reader(page, url);
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`not done after ${FLOW_LIMIT_S} s`)), FLOW_LIMIT_S * 1000); });
   try {
     page.on('pageerror', error => reader.problems.push(error.message));
     await page.setViewport({ width: 1280, height: 800 });
-    await flows[name](reader);
+    await Promise.race([flows[name](reader), limit]);
     assert.deepEqual(reader.problems, [], 'errors on the page');
     console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
     return true;
   } catch (error) {
-    console.log(`FAIL  ${name}: ${error.stack}\n  page errors: ${reader.problems}\n  console: ${(await reader.text('console').catch(() => '')).slice(-800)}`);
+    console.log(`FAIL  ${name}: ${error.stack}\n  page errors: ${reader.problems}\n  log: ${(await reader.text('log').catch(() => '')).slice(-800)}`);
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name + '.png') });
     return false;
   } finally {
+    clearTimeout(timer);
     await browser.close();
   }
 }
 
+if (process.env.SHOTS) fs.mkdirSync(process.env.SHOTS, { recursive: true });
 server.listen(0, '127.0.0.1', async () => {
-  const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(flows);
+  const waiting = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(flows);
   const url = `http://127.0.0.1:${server.address().port}/index.html`;
-  const results = await Promise.all(names.map(name => run(name, url)));
+  let failures = 0;
+  // a browser per flow, because background tabs get no frames; not too many, because slow frames look like bugs
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    while (waiting.length) if (!await run(waiting.shift(), url)) failures++;
+  }));
   server.close();
-  process.exitCode = results.every(Boolean) ? 0 : 1;
+  process.exitCode = failures ? 1 : 0;
 });

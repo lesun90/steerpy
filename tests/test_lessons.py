@@ -2,6 +2,7 @@
 
 import json
 import pathlib
+import re
 import unittest
 
 from core.simulation import CAR_MODELS
@@ -14,6 +15,16 @@ FILES = {"world_config.py", "planner.py", "controller.py"}
 def lesson(name, **changes):
     files = {path.name: path.read_text(encoding="utf-8") for path in (LESSONS / name).glob("*.py")}
     return simulate({**files, **changes})
+
+
+def suggestion(name, number):
+    """The lesson after one of its "Try this" buttons, which change a constant like the page does."""
+    change = json.loads((LESSONS / name / "manifest.json").read_text(encoding="utf-8"))["try"][number]
+    before = (LESSONS / name / change["file"]).read_text(encoding="utf-8")
+    line = re.compile(rf"^([ \t]*{change['name']}[ \t]*=[ \t]*)[^#\n]*?([ \t]*(?:#.*)?)$", re.M)
+    after, count = line.subn(rf"\g<1>{change['value']}\g<2>", before)
+    assert count == 1 and after != before, change
+    return lesson(name, **{change["file"]: after})
 
 
 def drive(sim, seconds):
@@ -30,7 +41,7 @@ class LessonTest(unittest.TestCase):
         for folder in LESSONS.iterdir():
             with self.subTest(folder.name):
                 manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(set(manifest), {"title", "post", "model", "expect"})
+                self.assertEqual(set(manifest), {"title", "post", "model", "expect", "try"})
                 self.assertIn(manifest["model"], CAR_MODELS)
                 self.assertEqual({path.name for path in folder.glob("*.py")}, FILES)
                 self.assertRegex(folder.name, r"^[\w-]+$")
@@ -44,6 +55,39 @@ class LessonTest(unittest.TestCase):
         sim = lesson("part-1")
         self.assertLess(drive(sim, 80), 1.1)
         self.assertAlmostEqual(sim.car.speed, 5.0, delta=0.1)
+
+    def test_part_1_suggestions_do_what_they_say(self):
+        low, high, corners = (suggestion("part-1", number) for number in range(3))
+        drive(low, 40)
+        self.assertLess(low.car.speed, 4.9)
+        top = 0.0
+        for _ in range(40 * 60):
+            high.step()
+            top = max(top, high.car.speed)
+        self.assertGreater(top, 5.8)
+        self.assertAlmostEqual(high.car.speed, 5.0, delta=0.1)
+        self.assertGreater(drive(corners, 80), 2.5)
+
+    def test_part_0_suggestions_do_what_they_say(self):
+        usual, straight, left, fast = lesson("part-0"), *(suggestion("part-0", number) for number in range(3))
+        for sim in (usual, straight, left, fast):
+            sim.run(60)
+        self.assertAlmostEqual(straight.car.angle, 0.0)
+        self.assertGreater(left.car.angle, 5)
+        self.assertGreater(fast.car.speed, usual.car.speed + 1)
+
+    def test_part_2_suggestions_do_what_they_say(self):
+        shaky, loose, fast = (suggestion("part-2", number) for number in range(3))
+        turned = []
+        for sim in (shaky, loose):
+            angles = []
+            for _ in range(300):
+                sim.step()
+                angles.append(sim.car.steer_angle)
+            turned.append(sum(abs(b - a) for a, b in zip(angles, angles[1:])))
+        self.assertGreater(turned[0], 10 * turned[1])
+        self.assertLess(drive(fast, 5), fast.road.width / 2)
+        self.assertGreater(fast.car.speed, 8)
 
     def test_part_2_holds_the_road(self):
         sim = lesson("part-2")

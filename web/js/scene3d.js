@@ -1,0 +1,232 @@
+// The 3D picture: renderer, light, camera, and what moves with the car. Loaded only when 3D is wanted.
+import * as THREE from 'three';
+import { HAZE, makeLandscape, makeSky } from './landscape3d.js';
+import { makeCar } from './car3d.js';
+import { Ground } from './ground.js';
+
+const RADIANS = Math.PI / 180;
+const FIELD_OF_VIEW = 32;
+const VIEWS = {                    // seen from: degrees around the car, degrees up, meters away
+  chase: { around: 144, up: 13, away: 12.5 },
+  side: { around: 90, up: 5, away: 10 },
+};
+// from best to fastest: pixels per CSS pixel, and the size of the shadow picture
+const QUALITY = [[2, 2048], [1.25, 1024], [1, 1024], [0.75, 0], [0.5, 0]];
+const PLANNED_DOTS = 16;
+const PUFFS = 36;
+const TRACK_POINTS = 300;
+const WHEEL_SIDE_M = 0.86, REAR_M = 1.4, MARK_M = 0.11;
+
+/** Throws when the browser has no WebGL. */
+export class Scene3D {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)');
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.maxTexture = Math.min(innerWidth < 700 ? 2048 : 4096, this.renderer.capabilities.maxTextureSize);
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.Fog(HAZE, 45, 420);
+    this.scene.add(new THREE.HemisphereLight(0xdcebf5, 0xcfa587, 1.95));
+    this.sun = new THREE.DirectionalLight(0xffeacb, 2.5);
+    this.sun.shadow.radius = 4;
+    this.sun.shadow.normalBias = 0.03;
+    Object.assign(this.sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 60 });
+    this.sky = makeSky();
+    this.car = makeCar();
+    this.scene.add(this.sun, this.sun.target, this.sky, this.car.root);
+    this._addPlannedDots();
+    this._addDust();
+    this._addTracks();
+
+    this.eye = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 1200);
+    this.eye.up.set(0, 0, 1);
+    this.target = new THREE.Vector3();
+    this.heading = null;           // the camera follows the car's heading with a delay
+    this.height = 0;
+    this.view = { ...VIEWS.chase, zoom: 1 };
+    this.level = 0;
+    this._useQuality();
+  }
+
+  setView(name) { this.view = { ...VIEWS[name], zoom: 1 }; }
+
+  look(dx, dy) {
+    this.view.around -= dx * 0.35;
+    this.view.up = THREE.MathUtils.clamp(this.view.up + dy * 0.25, 2, 86);
+  }
+
+  zoom(factor) { this.view.zoom = THREE.MathUtils.clamp(this.view.zoom / factor, 0.45, 5); }
+
+  /** One step faster and plainer. Returns false when there is nothing left to give up. */
+  lowerQuality() {
+    if (this.level === QUALITY.length - 1) return false;
+    this.level++;
+    this._useQuality();
+    return true;
+  }
+
+  _useQuality() {
+    const [pixels, shadow] = QUALITY[this.level];
+    this.renderer.setPixelRatio(Math.min(pixels, devicePixelRatio));
+    this.renderer.shadowMap.enabled = this.sun.castShadow = shadow > 0;
+    if (shadow) {
+      this.sun.shadow.mapSize.set(shadow, shadow);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.size = null;
+    this.scene.traverse(({ material }) => { if (material) material.needsUpdate = true; });
+  }
+
+  setWorld(world, data) {
+    if (this.landscape) {
+      this.scene.remove(this.landscape.group);
+      this.landscape.dispose();
+    }
+    this.ground = new Ground(data);
+    this.world = world;
+    this.landscape = makeLandscape(world, this.ground, data.features, {
+      textureSize: this.maxTexture,
+      anisotropy: Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
+    });
+    this.scene.add(this.landscape.group);
+    this.heading = null;
+    this.size = null;
+    this.trailEnd = null;
+  }
+
+  /** frame: where the car should appear, as {left, top, width, height} inside the canvas, in CSS pixels. */
+  draw({ state, limits, trail }, frame) {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    if (!this.landscape || !width || !frame.width) return;
+    if (this.size !== `${width} ${height}`) {
+      this.size = `${width} ${height}`;
+      this.renderer.setSize(width, height, false);
+      this.landscape.lineMaterial.resolution.set(width, height);
+    }
+    this.car.update(state, limits);
+    this._placeCamera(state, frame, width, height);
+    this._placeDots(state);
+    this._placeTracks(trail);
+    this._placeDust(state, trail);
+    this.renderer.render(this.scene, this.eye);
+  }
+
+  _placeCamera(state, frame, width, height) {
+    const { eye, target, view } = this;
+    this.heading ??= state.heading_deg;
+    this.heading += (((state.heading_deg - this.heading + 180) % 360 + 360) % 360 - 180) * 0.05;
+    // without the bouncing of the body; with reduced motion, almost level
+    this.height += (state.body.height - this.height) * (this.calm.matches ? 0.02 : 0.12);
+
+    const around = (this.heading + view.around) * RADIANS, up = view.up * RADIANS;
+    const away = view.away * view.zoom * Math.max(1, 1.15 * Math.min(1.5, frame.height / frame.width));
+    target.set(state.x, state.y, this.height + 1.25);
+    eye.position.set(
+      target.x + away * Math.cos(up) * Math.cos(around),
+      target.y + away * Math.cos(up) * Math.sin(around),
+      target.z + away * Math.sin(up),
+    );
+    eye.position.z = Math.max(eye.position.z, this.ground.height(eye.position.x, eye.position.y) + 0.35);
+    eye.lookAt(target);
+
+    // the canvas is larger than the free space between the panels: center the car in that space
+    eye.aspect = width / height;
+    eye.fov = 2 * Math.atan(Math.tan(FIELD_OF_VIEW / 2 * RADIANS) * height / frame.height) / RADIANS;
+    eye.setViewOffset(width, height, width / 2 - frame.left - frame.width / 2, height / 2 - frame.top - frame.height / 2, width, height);
+
+    this.sky.position.set(eye.position.x, eye.position.y, 0);
+    this.sun.position.set(state.x - 13, state.y + 11, this.height + 17);
+    this.sun.target.position.set(state.x, state.y, this.height);
+  }
+
+  _instances(geometry, material, count) {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  // ---- the planner's line, as dots on the ground
+
+  _addPlannedDots() {
+    this.dots = this._instances(new THREE.CircleGeometry(0.12, 12), new THREE.MeshBasicMaterial({ color: 0x1f2a2e }), PLANNED_DOTS);
+  }
+
+  _placeDots({ lines }) {
+    const points = lines.find(line => line.points[0].length > 2)?.points ?? [];
+    const matrix = new THREE.Matrix4();
+    let count = 0, last = null;
+    for (const [x, y] of points) {
+      if (count === PLANNED_DOTS) break;
+      if (last && Math.hypot(x - last[0], y - last[1]) < 1.6) continue;
+      last = [x, y];
+      this.dots.setMatrixAt(count++, matrix.makeTranslation(x, y, this.ground.height(x, y) + 0.09));
+    }
+    this.dots.count = count;
+    this.dots.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---- dust behind the rear wheels
+
+  _addDust() {
+    const look = new THREE.MeshStandardMaterial({ color: 0xead2b8, flatShading: true, roughness: 0.95, transparent: true, opacity: 0.42, depthWrite: false });
+    this.puffs = this._instances(new THREE.IcosahedronGeometry(1, 1), look, PUFFS);
+  }
+
+  _placeDust({ speed, time }, trail) {
+    this.puffs.visible = !this.calm.matches && speed > 1.5 && trail.length > 12;
+    if (!this.puffs.visible) return;
+    const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), angles = new THREE.Euler();
+    const position = new THREE.Vector3(), scale = new THREE.Vector3();
+    const grow = this.world.terrain === 'bumpy' ? 1.3 : 0.9;
+    for (let i = 0; i < PUFFS; i++) {
+      const age = (time * 0.9 + i * 0.618) % 1;
+      const [x0, y0, heading] = trail[trail.length - 1 - Math.floor(age * 10)];
+      const c = Math.cos(heading * RADIANS), s = Math.sin(heading * RADIANS);
+      const side = (i % 2 ? 1 : -1) * WHEEL_SIDE_M + Math.sin(i * 12.9) * 0.25;
+      const x = x0 - 1.75 * c - side * s, y = y0 - 1.75 * s + side * c;
+      const size = (0.07 + 0.24 * age) * Math.min(1, (1 - age) * 2.5) * grow;
+      position.set(x, y, this.ground.height(x, y) + 0.1 + age * 0.5);
+      this.puffs.setMatrixAt(i, matrix.compose(position, turn.setFromEuler(angles.set(i, age * 2, 0)), scale.set(size, size, size * 0.85)));
+    }
+    this.puffs.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---- tire marks
+
+  _addTracks() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRACK_POINTS * 36), 3));
+    geometry.setDrawRange(0, 0);
+    const look = new THREE.MeshBasicMaterial({ color: 0x7a5239, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
+    this.tracks = new THREE.Mesh(geometry, look);
+    this.tracks.frustumCulled = false;
+    this.scene.add(this.tracks);
+  }
+
+  _placeTracks(trail) {
+    if (this.trailEnd === trail.at(-1)) return;      // the trail grows ten times per second, not every frame
+    this.trailEnd = trail.at(-1);
+    const { position } = this.tracks.geometry.attributes;
+    const edges = trail.slice(-TRACK_POINTS).map(([x0, y0, heading]) => {
+      const c = Math.cos(heading * RADIANS), s = Math.sin(heading * RADIANS);
+      return [-WHEEL_SIDE_M - MARK_M, -WHEEL_SIDE_M + MARK_M, WHEEL_SIDE_M - MARK_M, WHEEL_SIDE_M + MARK_M].map(side => {
+        const x = x0 - REAR_M * c - side * s, y = y0 - REAR_M * s + side * c;
+        return [x, y, this.ground.height(x, y) + 0.025];
+      });
+    });
+    let at = 0;
+    for (let i = 1; i < edges.length; i++) {
+      for (const k of [0, 2]) {
+        const [a, b, c, d] = [edges[i - 1][k], edges[i - 1][k + 1], edges[i][k], edges[i][k + 1]];
+        for (const [x, y, z] of [a, b, c, c, b, d]) position.setXYZ(at++, x, y, z);
+      }
+    }
+    this.tracks.geometry.setDrawRange(0, at);
+    position.needsUpdate = true;
+  }
+}

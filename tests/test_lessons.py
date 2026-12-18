@@ -88,11 +88,11 @@ class LessonTest(unittest.TestCase):
         sim = lesson("part-0", **{"world_config.py": world, "controller.py": controller})
         self.assertLess(drive(sim, 60), sim.road.width / 2)
 
-    def test_part_2_goes_around_the_parked_car(self):
+    def test_part_2_goes_around_the_obstacle(self):
         sim = lesson("part-2")
         self.assertLess(drive(sim, 8), sim.road.width / 2)
-        self.assertIsNone(sim.last_contact, "never touches the parked car")
-        self.assertLess(sim.car.x, 0, "past the parked car at (4, 36)")
+        self.assertIsNone(sim.last_contact, "never touches the obstacle")
+        self.assertLess(sim.car.x, 0, "past the obstacle at (4, 36)")
         drive(sim, 10)
         self.assertAlmostEqual(sim.car.speed, 5.0, delta=0.3)
 
@@ -107,11 +107,11 @@ class LessonTest(unittest.TestCase):
     def test_part_2_suggestions_do_what_they_say(self):
         waits, short, guess = (suggestion("part-2", number) for number in range(3))
         self.assertLess(drive(waits, 10), 0.5)
-        self.assertLess(abs(waits.car.speed), 0.2, "waits behind the parked car")
+        self.assertLess(abs(waits.car.speed), 0.2, "waits behind the obstacle")
         self.assertGreater(waits.car.x, 5)
 
         drive(short, 4)
-        self.assertIsNotNone(short.last_contact, "drives into the parked car")
+        self.assertIsNotNone(short.last_contact, "drives into the obstacle")
 
         turned = []
         for sim in (lesson("part-2"), guess):

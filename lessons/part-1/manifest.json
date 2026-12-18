@@ -1,7 +1,7 @@
 {
   "title": "Part 1: PID Controller: Make Your Car Hold the Lane",
   "model": "kinematic",
-  "expect": "The car speeds up to 5 m/s and follows the dots around the road. The orange line shows which dot it is aiming at.",
+  "expect": "The car speeds up to 5 m/s and follows the planner path around the road. The orange line shows which point it is aiming at.",
   "try": [
     {"file": "controller.py", "name": "KI_SPEED", "value": "0", "effect": "watch where SPEED ends up, and compare it with the dashed line"},
     {"file": "controller.py", "name": "KI_SPEED", "value": "0.3", "effect": "watch the first ten seconds of SPEED"},

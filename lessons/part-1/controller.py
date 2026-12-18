@@ -8,7 +8,7 @@ KI_SPEED = 0.02
 # the wheel
 KP_STEER = 0.5
 KD_STEER = 0.0
-# which dot to aim at, 0 to 14
+# which point to aim at, 0 to 14
 LOOKAHEAD = 4
 
 DT = 1 / 60  # seconds per step
@@ -45,7 +45,7 @@ def steering_pid(car, x, y):
 
 
 def lateral_error(car, x, y):
-    # how far the dot is to the left
+    # how far the point is to the left
     # of the car, in meters;
     # below 0: to the right
     dx = x - car.x
@@ -56,12 +56,12 @@ def lateral_error(car, x, y):
 
 def controller(car, trajectory):
     if not trajectory:
-        # no dots: touch nothing
+        # no planner path: touch nothing
         return [0.0, 0.0]
 
-    # a dot is (x, y, speed)
+    # a point is (x, y, speed)
     x, y, target_speed = trajectory[LOOKAHEAD]
-    # show which dot we aim at
+    # show which point we aim at
     drawLine([(car.x, car.y), (x, y)], 0.2, "orange")
 
     return [speed_pid(car, target_speed),

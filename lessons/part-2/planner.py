@@ -2,7 +2,7 @@
 import math
 
 TARGET_SPEED = 5.0  # meters per second
-POINTS = 25         # how many dots
+POINTS = 25         # how many points
 
 
 def planner(car, world_model):

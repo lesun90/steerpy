@@ -10,7 +10,7 @@ HORIZON = 12
 REPLAN_EVERY = 1
 
 # what the driver cares about:
-# staying on the dots,
+# staying on the planner path,
 WEIGHT_LINE = 2
 # driving at the right speed,
 WEIGHT_SPEED = 2
@@ -72,7 +72,7 @@ def predict(x, y, angle, speed, pedal, wheel):
 def cost(controls, car, trajectory):
     # drive the plan in the mind, and
     # add up everything that we do not like.
-    # trajectory: the planner's dots,
+    # trajectory: the planner path,
     # each (x, y, speed)
     x, y, speed = car.x, car.y, car.speed
     angle = math.radians(car.angle)
@@ -82,7 +82,7 @@ def cost(controls, car, trajectory):
         x, y, angle, speed = predict(
             x, y, angle, speed, pedal, wheel)
 
-        # how far from the nearest dot; no
+        # how far from the nearest point; no
         # left or right, it gets squared
         lateral_error = math.dist((x, y), trajectory[nearest][:2])
         while nearest + 1 < len(trajectory):

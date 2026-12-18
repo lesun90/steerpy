@@ -2,6 +2,9 @@
 import math
 import random
 
+# new random numbers on every run
+random.seed()
+
 # how many shaken copies of the
 # control sequence the driver
 # imagines, ten times a second

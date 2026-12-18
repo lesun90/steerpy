@@ -14,7 +14,10 @@ FILES = {"world_config.py", "planner.py", "controller.py"}
 
 def lesson(name, **changes):
     files = {path.name: path.read_text(encoding="utf-8") for path in (LESSONS / name).glob("*.py")}
-    return simulate({**files, **changes})
+    files = {**files, **changes}
+    # a lesson that asks for new random numbers on every run (Part 3) gets the same ones in a test
+    files = {file: code.replace("random.seed()", "random.seed(0)") for file, code in files.items()}
+    return simulate(files)
 
 
 def suggestion(name, number):

@@ -1,7 +1,7 @@
 {
   "title": "Part 3: MPPI - A Crowd of Drivers Votes on the Next Move",
   "model": "kinematic",
-  "expect": "Three obstacles stand on the road, and the car drives around each one. The thin blue lines are some of the shaken copies of its control sequence, darker for a bigger vote. The orange line is where the blended controls take the car.",
+  "expect": "Three obstacles stand on the road, and the car usually drives around each one. Every run draws new random numbers: if the car stops in front of an obstacle, press Restart run. The thin blue lines are some of the shaken copies of its control sequence, darker for a bigger vote. The orange line is where the blended controls take the car.",
   "try": [
     {"file": "controller.py", "name": "NOISE", "value": "0", "effect": "press Restart run, and watch the car"},
     {"file": "controller.py", "name": "TEMPERATURE", "value": "0.1", "effect": "watch STEERING, and the voters in Log"},

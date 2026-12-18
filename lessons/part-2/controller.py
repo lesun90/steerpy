@@ -46,13 +46,14 @@ WHEELBASE = 2.8  # meters
 # own step is 1/60 s)
 PREDICT_DT = 0.1
 
-# a plan: pedal and wheel for each
+# the plan, or control sequence:
+# a pedal and a wheel for each
 # plan step.
 # Straight on, no pedal: the plan that
 # assumes nothing.
 STRAIGHT_ON = [(0.0, 0.0)] * HORIZON
-plan = STRAIGHT_ON
-tried_plans = []
+controls = STRAIGHT_ON
+tried_controls = []
 frame = 0
 
 
@@ -68,7 +69,7 @@ def predict(x, y, angle, speed, pedal, wheel):
     return x, y, angle, speed
 
 
-def cost(plan, car, trajectory):
+def cost(controls, car, trajectory):
     # drive the plan in the mind, and
     # add up everything that we do not like.
     # trajectory: the planner's dots,
@@ -77,7 +78,7 @@ def cost(plan, car, trajectory):
     angle = math.radians(car.angle)
     total = 0.0
     nearest = 0
-    for pedal, wheel in plan:
+    for pedal, wheel in controls:
         x, y, angle, speed = predict(
             x, y, angle, speed, pedal, wheel)
 
@@ -107,66 +108,70 @@ def cost(plan, car, trajectory):
 def random_sampling(car, trajectory):
     # try random plans, keep the best one
     for i in range(SAMPLES):
-        plan = []
+        controls = []
         for step in range(HORIZON):
             pedal = random.uniform(-1, 1)
             wheel = random.uniform(-1, 1)
-            plan.append((pedal, wheel))
-        tried_plans.append(plan)
-    costs = [cost(p, car, trajectory) for p in tried_plans]
-    return tried_plans[costs.index(min(costs))]
+            controls.append((pedal, wheel))
+        tried_controls.append(controls)
+    costs = [cost(p, car, trajectory) for p in tried_controls]
+    return tried_controls[costs.index(min(costs))]
 
 
-def gradient_descent(plan, car, trajectory):
+def gradient_descent(controls, car, trajectory):
     # walk downhill: make one plan better,
     # one stride at a time
     for i in range(ITERATIONS):
-        tried_plans.append(plan)
-        slope = gradient(plan, car, trajectory)
+        tried_controls.append(controls)
+        slope = gradient(controls, car, trajectory)
         # shorter strides in later iterations
         size = STEP_SIZE * (1 - i / ITERATIONS)
-        plan = gradient_step(plan, slope, size)
-    return plan
+        controls = gradient_step(controls, slope, size)
+    return controls
 
 
-def gradient(plan, car, trajectory):
-    # the slope: nudge each number up, and
-    # see how much the cost changes.
-    # Up is enough: if more is worse,
-    # less is better.
-    here = cost(plan, car, trajectory)
+def gradient(controls, car, trajectory):
+    # the slope: nudge each number, see
+    # how much the cost changes, and
+    # divide by the nudge. One way is
+    # enough: if more is worse, less is
+    # better. Dividing makes it the same
+    # slope whichever way we nudge.
+    here = cost(controls, car, trajectory)
     slope = []
-    for i, (pedal, wheel) in enumerate(plan):
-        a = plan[:i] + [(pedal + NUDGE, wheel)] + plan[i + 1:]
-        b = plan[:i] + [(pedal, wheel + NUDGE)] + plan[i + 1:]
-        slope.append((cost(a, car, trajectory) - here,
-                      cost(b, car, trajectory) - here))
+    for i, (pedal, wheel) in enumerate(controls):
+        a = controls[:i] + [(pedal + NUDGE, wheel)] + controls[i + 1:]
+        b = controls[:i] + [(pedal, wheel + NUDGE)] + controls[i + 1:]
+        pedal_change = cost(a, car, trajectory) - here
+        wheel_change = cost(b, car, trajectory) - here
+        slope.append((pedal_change / NUDGE,
+                      wheel_change / NUDGE))
     return slope
 
 
-def gradient_step(plan, slope, size):
+def gradient_step(controls, slope, size):
     # move every number against its slope.
     # Dividing by the steepness makes the
     # whole stride `size` long.
     numbers = [s for pair in slope for s in pair]
     steepness = math.hypot(*numbers) + 1e-9
-    new_plan = []
-    for (pedal, wheel), (a, b) in zip(plan, slope):
+    new_controls = []
+    for (pedal, wheel), (a, b) in zip(controls, slope):
         pedal -= size / steepness * a
         wheel -= size / steepness * b
-        new_plan.append((limit(pedal), limit(wheel)))
-    return new_plan
+        new_controls.append((limit(pedal), limit(wheel)))
+    return new_controls
 
 
 def limit(value):
     return max(-1.0, min(1.0, value))
 
 
-def draw(plan, car, width, color):
+def draw(controls, car, width, color):
     x, y, speed = car.x, car.y, car.speed
     angle = math.radians(car.angle)
     line = [(x, y)]
-    for pedal, wheel in plan:
+    for pedal, wheel in controls:
         x, y, angle, speed = predict(
             x, y, angle, speed, pedal, wheel)
         line.append((x, y))
@@ -174,7 +179,7 @@ def draw(plan, car, width, color):
 
 
 def controller(car, trajectory):
-    global plan, frame
+    global controls, frame
     if not trajectory:
         return [0.0, 0.0]
 
@@ -183,25 +188,25 @@ def controller(car, trajectory):
     # driver plans on the first of them.
     now = frame % (6 * REPLAN_EVERY)
     if now == 0:
-        tried_plans.clear()
+        tried_controls.clear()
         if SEARCH == "random_sampling":
-            plan = random_sampling(car, trajectory)
+            controls = random_sampling(car, trajectory)
         elif WARM_START:
             # last plan, minus the plan steps
             # already driven; its last plan
             # step is repeated
-            warm_start_plan = plan[REPLAN_EVERY:]
-            warm_start_plan += plan[-1:] * REPLAN_EVERY
-            plan = gradient_descent(warm_start_plan,
-                                    car, trajectory)
+            warm_start_controls = controls[REPLAN_EVERY:]
+            warm_start_controls += controls[-1:] * REPLAN_EVERY
+            controls = gradient_descent(
+                warm_start_controls, car, trajectory)
         else:
-            plan = gradient_descent(STRAIGHT_ON, car, trajectory)
+            controls = gradient_descent(STRAIGHT_ON, car, trajectory)
     frame += 1
     step = now // 6
 
     if step == 0:
-        for tried in tried_plans[:40]:
+        for tried in tried_controls[:40]:
             draw(tried, car, 0.1, "gray")
-    draw(plan[step:], car, 0.3, "orange")
+    draw(controls[step:], car, 0.3, "orange")
 
-    return list(plan[step])
+    return list(controls[step])

@@ -122,6 +122,31 @@ class LessonTest(unittest.TestCase):
             turned.append(sum(abs(b - a) for a, b in zip(angles, angles[1:])))
         self.assertGreater(turned[1], 3 * turned[0])
 
+    def test_part_3_gets_past_all_three_obstacles(self):
+        for score in ("closer is worse", "touch or not"):
+            with self.subTest(score):
+                controller = (LESSONS / "part-3" / "controller.py").read_text(encoding="utf-8")
+                sim = lesson("part-3", **{"controller.py": controller.replace(
+                    'OBSTACLE_SCORE = "closer is worse"', f'OBSTACLE_SCORE = "{score}"')})
+                self.assertLess(drive(sim, 25), sim.road.width / 2)
+                self.assertIsNone(sim.last_contact, "never touches an obstacle")
+                self.assertGreater(sim.car.x, 14, "past the third obstacle at (14, -1.8)")
+                self.assertLess(sim.car.y, 10, "on the bottom straight or after it")
+
+    def test_part_3_suggestions_do_what_they_say(self):
+        still, cold, _ = (suggestion("part-3", number) for number in range(3))
+        drive(still, 3)
+        self.assertEqual(still.car.speed, 0.0, "no noise, no news: it does not move")
+
+        turned = []
+        for sim in (lesson("part-3"), cold):
+            angles = []
+            for _ in range(600):
+                sim.step()
+                angles.append(sim.car.steer_angle)
+            turned.append(sum(abs(b - a) for a, b in zip(angles, angles[1:])))
+        self.assertGreater(turned[1], 1.5 * turned[0], "a cold vote saws")
+
 
 if __name__ == "__main__":
     unittest.main()

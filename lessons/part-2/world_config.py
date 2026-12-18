@@ -23,5 +23,5 @@ loop = True    # back to the first point
 # The road bends gently through the
 # waypoints, so between (20, 35) and
 # (-10, 35) its middle is at y = 36:
-# this car stands right on it.
+# this obstacle stands right on it.
 obstacles = [(4, 36, 4.5, 2, 0)]

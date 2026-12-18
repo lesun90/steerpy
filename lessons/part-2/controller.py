@@ -3,9 +3,9 @@ import math
 import random
 
 # how far the driver thinks ahead,
-# in steps of 0.1 seconds
+# in plan steps of 0.1 seconds
 HORIZON = 12
-# how many steps of a plan to drive
+# how many plan steps to drive
 # before planning again
 REPLAN_EVERY = 1
 
@@ -14,10 +14,10 @@ REPLAN_EVERY = 1
 WEIGHT_LINE = 2
 # driving at the right speed,
 WEIGHT_SPEED = 2
-# and keeping away from parked cars
+# and keeping away from obstacles
 WEIGHT_CRASH = 30
 # meters from the middle of our car
-# to a point of a parked car
+# to a point of an obstacle
 SAFE_DISTANCE = 2.9
 
 # how the driver looks for a plan:
@@ -25,9 +25,9 @@ SAFE_DISTANCE = 2.9
 SEARCH = "gradient_descent"
 # random_sampling: how many plans
 SAMPLES = 200
-# gradient_descent: steps downhill
+# gradient_descent: strides downhill
 ITERATIONS = 8
-# how long one step is, counted over
+# how long one stride is, counted over
 # all 24 numbers of a plan together
 STEP_SIZE = 0.3
 # how far the foot feels around
@@ -42,9 +42,12 @@ ENGINE = 12      # m/s faster per s
 FRICTION = 0.16  # speed lost per s
 WHEELBASE = 2.8  # meters
 
-DT = 0.1  # seconds per predicted step
+# seconds per plan step (SteerPy's
+# own step is 1/60 s)
+PREDICT_DT = 0.1
 
-# a plan: pedal and wheel for each step.
+# a plan: pedal and wheel for each
+# plan step.
 # Straight on, no pedal: the plan that
 # assumes nothing.
 STRAIGHT_ON = [(0.0, 0.0)] * HORIZON
@@ -54,13 +57,14 @@ frame = 0
 
 
 def predict(x, y, angle, speed, pedal, wheel):
-    # where will the car be one step later?
-    speed += pedal * ENGINE * DT
-    speed -= speed * FRICTION * DT
+    # where will the car be one plan
+    # step later?
+    speed += pedal * ENGINE * PREDICT_DT
+    speed -= speed * FRICTION * PREDICT_DT
     turn = math.tan(math.radians(wheel * MAX_STEER))
-    angle -= speed / WHEELBASE * turn * DT
-    x += math.cos(angle) * speed * DT
-    y += math.sin(angle) * speed * DT
+    angle -= speed / WHEELBASE * turn * PREDICT_DT
+    x += math.cos(angle) * speed * PREDICT_DT
+    y += math.sin(angle) * speed * PREDICT_DT
     return x, y, angle, speed
 
 
@@ -77,19 +81,20 @@ def cost(plan, car, trajectory):
         x, y, angle, speed = predict(
             x, y, angle, speed, pedal, wheel)
 
-        # which dot are we at now?
-        line_error = math.dist((x, y), trajectory[nearest][:2])
+        # how far from the nearest dot; no
+        # left or right, it gets squared
+        lateral_error = math.dist((x, y), trajectory[nearest][:2])
         while nearest + 1 < len(trajectory):
             next_point = trajectory[nearest + 1][:2]
             next_error = math.dist((x, y), next_point)
-            if next_error > line_error:
+            if next_error > lateral_error:
                 break
             nearest += 1
-            line_error = next_error
+            lateral_error = next_error
 
         speed_error = trajectory[nearest][2] - speed
 
-        total += WEIGHT_LINE * line_error ** 2
+        total += WEIGHT_LINE * lateral_error ** 2
         total += WEIGHT_SPEED * speed_error ** 2
         for point in car.obstacle_points:
             distance = math.dist((x, y), point)
@@ -114,11 +119,11 @@ def random_sampling(car, trajectory):
 
 def gradient_descent(plan, car, trajectory):
     # walk downhill: make one plan better,
-    # one step at a time
+    # one stride at a time
     for i in range(ITERATIONS):
         tried_plans.append(plan)
         slope = gradient(plan, car, trajectory)
-        # shorter steps in later iterations
+        # shorter strides in later iterations
         size = STEP_SIZE * (1 - i / ITERATIONS)
         plan = gradient_step(plan, slope, size)
     return plan
@@ -142,7 +147,7 @@ def gradient(plan, car, trajectory):
 def gradient_step(plan, slope, size):
     # move every number against its slope.
     # Dividing by the steepness makes the
-    # whole step `size` long.
+    # whole stride `size` long.
     numbers = [s for pair in slope for s in pair]
     steepness = math.hypot(*numbers) + 1e-9
     new_plan = []
@@ -174,15 +179,17 @@ def controller(car, trajectory):
         return [0.0, 0.0]
 
     # SteerPy asks 60 times per second,
-    # so one step of the plan is 6 frames
+    # so one plan step is 6 frames. The
+    # driver plans on the first of them.
     now = frame % (6 * REPLAN_EVERY)
     if now == 0:
         tried_plans.clear()
         if SEARCH == "random_sampling":
             plan = random_sampling(car, trajectory)
         elif WARM_START:
-            # last plan, minus the steps already
-            # done; its last step is repeated
+            # last plan, minus the plan steps
+            # already driven; its last plan
+            # step is repeated
             warm_start_plan = plan[REPLAN_EVERY:]
             warm_start_plan += plan[-1:] * REPLAN_EVERY
             plan = gradient_descent(warm_start_plan,

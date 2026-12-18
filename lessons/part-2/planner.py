@@ -13,7 +13,7 @@ def planner(car, world_model):
     for x, y in path[:POINTS]:
         trajectory.append((x, y, TARGET_SPEED))
 
-    # three points along every parked car:
+    # three points along every obstacle:
     # its middle, and 0.35 of its length
     # toward each end. The zone around
     # them (SAFE_DISTANCE) reaches past

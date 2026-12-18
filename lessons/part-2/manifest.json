@@ -1,7 +1,7 @@
 {
   "title": "Part 2: MPC - A Driver Who Knows the Car",
   "model": "kinematic",
-  "expect": "A few seconds after the start, an obstacle stands right on the planner path, and the car drives around it. The orange line is the plan that it follows.",
+  "expect": "A few seconds after the start, an obstacle stands right on the planner path, and the car drives around it. The orange line shows the next second as the driver imagines it.",
   "try": [
     {"file": "controller.py", "name": "WEIGHT_LINE", "value": "20", "effect": "watch what it does at the obstacle now"},
     {"file": "controller.py", "name": "HORIZON", "value": "2", "effect": "watch the first 4 seconds, and the obstacle"},

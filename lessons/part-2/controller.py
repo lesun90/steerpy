@@ -3,11 +3,11 @@ import math
 import random
 
 # how far the driver thinks ahead,
-# in plan steps of 0.1 seconds
+# in control steps of 0.1 seconds
 HORIZON = 12
-# how many plan steps to drive
-# before planning again
-REPLAN_EVERY = 1
+# how many control steps to drive
+# before thinking again
+UPDATE_EVERY = 1
 
 # what the driver cares about:
 # staying on the planner path,
@@ -20,19 +20,19 @@ WEIGHT_CRASH = 30
 # to a point of an obstacle
 SAFE_DISTANCE = 2.9
 
-# how the driver looks for a plan:
+# how the driver looks for controls:
 # "gradient_descent" or "random_sampling"
 SEARCH = "gradient_descent"
-# random_sampling: how many plans
+# random_sampling: how many guesses
 SAMPLES = 200
 # gradient_descent: strides downhill
 ITERATIONS = 8
 # how long one stride is, counted over
-# all 24 numbers of a plan together
+# all 24 numbers together
 STEP_SIZE = 0.3
 # how far the foot feels around
 NUDGE = 0.05
-# begin with the last plan?
+# begin with the last controls?
 WARM_START = True
 
 # the model: what the driver knows
@@ -42,15 +42,14 @@ ENGINE = 12      # m/s faster per s
 FRICTION = 0.16  # speed lost per s
 WHEELBASE = 2.8  # meters
 
-# seconds per plan step (SteerPy's
+# seconds per control step (SteerPy's
 # own step is 1/60 s)
 PREDICT_DT = 0.1
 
-# the plan, or control sequence:
-# a pedal and a wheel for each
-# plan step.
-# Straight on, no pedal: the plan that
-# assumes nothing.
+# the control sequence: a pedal and
+# a wheel for each control step.
+# Straight on, no pedal: the
+# controls that assume nothing.
 STRAIGHT_ON = [(0.0, 0.0)] * HORIZON
 controls = STRAIGHT_ON
 tried_controls = []
@@ -58,8 +57,8 @@ frame = 0
 
 
 def predict(x, y, angle, speed, pedal, wheel):
-    # where will the car be one plan
-    # step later?
+    # where will the car be one
+    # control step later?
     speed += pedal * ENGINE * PREDICT_DT
     speed -= speed * FRICTION * PREDICT_DT
     turn = math.tan(math.radians(wheel * MAX_STEER))
@@ -70,7 +69,7 @@ def predict(x, y, angle, speed, pedal, wheel):
 
 
 def cost(controls, car, trajectory):
-    # drive the plan in the mind, and
+    # drive the controls in the mind, and
     # add up everything that we do not like.
     # trajectory: the planner path,
     # each (x, y, speed)
@@ -106,7 +105,7 @@ def cost(controls, car, trajectory):
 
 
 def random_sampling(car, trajectory):
-    # try random plans, keep the best one
+    # try random controls, keep the best
     for i in range(SAMPLES):
         controls = []
         for step in range(HORIZON):
@@ -119,7 +118,7 @@ def random_sampling(car, trajectory):
 
 
 def gradient_descent(controls, car, trajectory):
-    # walk downhill: make one plan better,
+    # walk downhill: make the controls better,
     # one stride at a time
     for i in range(ITERATIONS):
         tried_controls.append(controls)
@@ -184,19 +183,19 @@ def controller(car, trajectory):
         return [0.0, 0.0]
 
     # SteerPy asks 60 times per second,
-    # so one plan step is 6 frames. The
-    # driver plans on the first of them.
-    now = frame % (6 * REPLAN_EVERY)
+    # so one control step is 6 frames.
+    # The driver thinks on the first.
+    now = frame % (6 * UPDATE_EVERY)
     if now == 0:
         tried_controls.clear()
         if SEARCH == "random_sampling":
             controls = random_sampling(car, trajectory)
         elif WARM_START:
-            # last plan, minus the plan steps
-            # already driven; its last plan
-            # step is repeated
-            warm_start_controls = controls[REPLAN_EVERY:]
-            warm_start_controls += controls[-1:] * REPLAN_EVERY
+            # last controls, minus the control
+            # steps already driven; its last
+            # control step is repeated
+            warm_start_controls = controls[UPDATE_EVERY:]
+            warm_start_controls += controls[-1:] * UPDATE_EVERY
             controls = gradient_descent(
                 warm_start_controls, car, trajectory)
         else:

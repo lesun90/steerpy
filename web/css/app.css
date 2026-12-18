@@ -209,7 +209,8 @@ select, dialog input:not([type=checkbox]) {
 #bigArea { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; cursor: grab; }
 .editing #bigArea { cursor: crosshair; }
 .canvas-area canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.big-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; border-top: 1px solid var(--rule-soft); padding: 8px 10px; }
+/* flex-end: the buttons stay in place when the text gets longer */
+.big-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; border-top: 1px solid var(--rule-soft); padding: 8px 10px; }
 .big-bar p { flex: 1 1 190px; color: var(--ink-2); font-size: var(--text-small); }
 .big-bar p.warn { color: var(--bad); font-weight: 600; }
 #bigView:not(.editing) .button.edit-only { display: none; }

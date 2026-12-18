@@ -14,6 +14,7 @@ const SIZE_M = [0.2, 50];        // the smallest and largest length or width of 
 const GRIP_PX = 20;              // the resize grip stays at least this far from the middle of a small obstacle
 const SIZE_STEP_M = 0.5;         // the arrow keys on the grip
 const RADIANS = Math.PI / 180;
+const HINT = 'Drag points and obstacles. Click the path to add a point.';
 const CURSORS = ['ew-resize', 'nesw-resize', 'ns-resize', 'nwse-resize'];
 /** Heading in degrees, from -180 up to 180. */
 const heading = degrees => ((Math.round(degrees) + 180) % 360 + 360) % 360 - 180;
@@ -40,7 +41,7 @@ export class BigView {
     });
     area.addEventListener('pointermove', event => { this.pointer = this._toMeters(event.clientX, event.clientY); });
     area.addEventListener('pointerleave', () => { this.pointer = null; });
-    new ResizeObserver(() => { if (this.open) this._fit(); }).observe(area);
+    new ResizeObserver(() => { if (this.open) this._resized(); }).observe(area);
 
     $('enlarge').addEventListener('click', () => this.show());
     $('closeBig').addEventListener('click', () => this.close(true));
@@ -76,7 +77,7 @@ export class BigView {
     $('bigView').classList.toggle('editing', this.editing);
     $('bigTitle').textContent = this.editing ? 'TOP VIEW // EDIT TRACK' : 'TOP VIEW // LIVE';
     $('bigText').className = '';
-    $('bigText').textContent = '';
+    $('bigText').textContent = this.editing ? HINT : '';
     $('closeBig').textContent = this.editing ? 'Done' : 'Close';
     $('bigView').hidden = false;
     // on narrow screens it covers the page, so nothing behind it should take focus
@@ -133,6 +134,24 @@ export class BigView {
     const { clientWidth: width, clientHeight: height } = $('bigArea');
     if (!world || !width) return;
     this.camera = fitCamera([...(this.points ?? []), ...world.path], width, height, BORDER_M);
+    this.fitted = { width, height, page: [innerWidth, innerHeight].join() };
+    this._place();
+  }
+
+  /**
+   * A hint with more or fewer lines changes the height of the map while the reader drags a point. Then
+   * everything stays where it is on the screen. Only a new size of the page fits the track again.
+   */
+  _resized() {
+    const { clientWidth: width, clientHeight: height } = $('bigArea');
+    if (!this.editing || !this.camera || this.fitted.page !== [innerWidth, innerHeight].join()) {
+      this._fit();
+      return;
+    }
+    // the camera is the middle of the map, and the top left corner is what stays
+    this.camera.x += (width - this.fitted.width) / 2 / this.camera.scale;
+    this.camera.y -= (height - this.fitted.height) / 2 / this.camera.scale;
+    Object.assign(this.fitted, { width, height });
     this._place();
   }
 
@@ -160,8 +179,7 @@ export class BigView {
       const tooTight = turn !== null && turn < limit;
       const text = tooTight
         ? `Too tight: this turn is ${turn.toFixed(1)} m and the car needs ${limit.toFixed(1)} m.`
-        : 'Drag points and obstacles. Click the path to add a point.'
-          + (turn === null ? '' : ` Tightest turn ${turn.toFixed(1)} m (car limit ${limit.toFixed(1)} m).`);
+        : HINT + (turn === null ? '' : ` Tightest turn ${turn.toFixed(1)} m (car limit ${limit.toFixed(1)} m).`);
       $('bigText').setAttribute('aria-live', 'polite');
       $('bigText').className = tooTight ? 'warn' : '';
       if ($('bigText').textContent !== text) $('bigText').textContent = text;

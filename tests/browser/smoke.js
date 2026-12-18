@@ -433,6 +433,19 @@ const flows = {
     assert.equal((await page.$$('#handles button')).length, before.length);
     const top = before.length >> 1;      // a point halfway around: at the top of the map
     let [x, y] = await point(top);
+    // a longer hint makes the map smaller, but must not move the points and buttons away from under the pointer
+    const buttons = () => page.$$eval('.big-bar button', all => all.map(button => button.getBoundingClientRect().y));
+    const buttonsBefore = await buttons();
+    const [mapBefore, mapAfter] = await page.evaluate(async () => {
+      const height = () => document.getElementById('bigArea').clientHeight;
+      const before = height();
+      document.getElementById('bigText').textContent = 'A hint of many lines. '.repeat(20);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return [before, height()];
+    });
+    assert(mapAfter < mapBefore, 'the long hint made the map smaller');
+    assert.deepEqual(await point(top), [x, y], 'the points stay in place when the hint gets longer');
+    assert.deepEqual(await buttons(), buttonsBefore, 'the buttons stay in place when the hint gets longer');
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 5, y + 30, { steps: 4 });

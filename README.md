@@ -119,7 +119,7 @@ To add one, also put `steerpy_lesson: <id>` in the post's front matter, which sh
 - `Pause`, and `Step` to advance exactly 1/60 s
 - `Restart run`: the car goes back to the start and your code stays
 - `Chase` / `Side`: where the camera is. Drag to look around.
-- `Track`: smooth or bumpy terrain (a few bumps and rocks), a ready-made path, or `Edit path` to drag the points yourself. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
+- `Track`: smooth or bumpy terrain (a few bumps and rocks), a ready-made path, or `Edit path` to drag the points yourself. The same editor places obstacles: `Add obstacle` puts one in the middle of the view, drag it where you want it, drag the small square at its corner to change its size, `Turn` (or `R`, `Shift+R`) turns it 15°, and `Remove` or `Delete` takes it away. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
 - The button on the top view makes it larger. There you can drag and zoom.
 - `Settings`: who drives, simulation speed, physics model, car size and limits, sensors, a random track (sandbox only), and the log
 

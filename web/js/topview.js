@@ -9,15 +9,20 @@ const THIN_LINE = 0.1;             // meters: without dark edges, so that many l
 
 /**
  * camera: {x, y, scale}, the point in the middle in meters and the pixels per meter.
- * path: another path to show instead of the world's, while it is being edited. Then there is no car,
- * but the line it drove stays as a faint one, to fit the path to.
+ * edit: the track while it is being edited, to show instead of the world's: { path, obstacles, picked },
+ * obstacles as [x, y, length, width, heading_deg] and picked the index of the chosen one. Then there is
+ * no car, but the line it drove stays as a faint one, to fit the path to.
  */
-export function drawTopView(canvas, player, camera, path = null) {
+export function drawTopView(canvas, player, camera, edit = null) {
   const area = fitCanvas(canvas);
   const { state, world, limits, trail, trailBefore, lidarOn, settings } = player;
   if (!area || !world) return;
   const { ctx, width, height } = area;
   const pixel = 1 / camera.scale;
+  const path = edit?.path;
+  const obstacles = edit
+    ? edit.obstacles.map(([x, y, length, width, heading_deg]) => ({ x, y, length, width, heading_deg }))
+    : world.obstacles;
 
   ctx.save();
   ctx.translate(width / 2, height / 2);
@@ -26,7 +31,7 @@ export function drawTopView(canvas, player, camera, path = null) {
   ctx.lineJoin = 'round';
   drawGrid(ctx, camera, width * pixel, height * pixel);
   drawRoad(ctx, path ?? world.path, world, pixel);
-  world.obstacles.forEach(obstacle => drawObstacle(ctx, obstacle, pixel));
+  obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, pixel, i === edit?.picked));
   stroke(ctx, path ? trail : trailBefore, FAINT, 2 * pixel);
   if (!path && state) {
     if (lidarOn && state.lidar) drawLidar(ctx, state, settings.lidar_range, pixel);
@@ -92,20 +97,21 @@ function inPlace(ctx, x, y, heading, draw) {
   ctx.restore();
 }
 
-function box(ctx, length, width, fill, pixel) {
+function box(ctx, length, width, fill, pixel, edge = 1.5) {
   ctx.beginPath();
   ctx.rect(-length / 2, -width / 2, length, width);
   ctx.fillStyle = fill;
   ctx.fill();
   if (!pixel) return;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5 * pixel;
+  ctx.lineWidth = edge * pixel;
   ctx.stroke();
 }
 
-function drawObstacle(ctx, { x, y, length, width, heading_deg }, pixel) {
+/** picked: the one chosen in the editor, drawn with a thick edge. */
+function drawObstacle(ctx, { x, y, length, width, heading_deg }, pixel, picked = false) {
   inPlace(ctx, x, y, heading_deg, () => {
-    box(ctx, length, width, '#e3a27a', pixel);
+    box(ctx, length, width, picked ? '#f07a3a' : '#e3a27a', pixel, picked ? 3 : 1.5);
     stroke(ctx, [[-length / 2, -width / 2], [length / 2, width / 2]], INK, pixel);
   });
 }

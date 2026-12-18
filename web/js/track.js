@@ -26,7 +26,7 @@ export class Track {
     this.player = player;
     this.actions = actions;
     this.tracks = {};                 // name -> { waypoints, obstacles, whole: start from the original file }
-    this.bigView = new BigView(player, points => this._finishEditing(points));
+    this.bigView = new BigView(player, changes => this._finishEditing(changes));
 
     $('terrain').addEventListener('click', event => {
       const { terrain } = event.target.dataset;
@@ -91,11 +91,15 @@ export class Track {
     this.wasRunning = !player.paused;
     if (this.wasRunning) player.setPaused(true);
     this.actions.showView('drive');
-    this.bigView.show(player.world.waypoints);
+    this.bigView.show(player.world.waypoints, player.world.obstacles.map(asRow));
   }
 
-  async _finishEditing(waypoints) {
-    if (waypoints) await this._edit({ waypoints }, 'Your path is saved in world_config.py.');
+  /** changes: { waypoints, obstacles }, those that the reader changed, or null */
+  async _finishEditing(changes) {
+    if (changes) {
+      const what = [changes.waypoints && 'path', changes.obstacles && 'obstacles'].filter(Boolean).join(' and ');
+      await this._edit(changes, `Your ${what} ${changes.waypoints && !changes.obstacles ? 'is' : 'are'} saved in world_config.py.`);
+    }
     if (this.wasRunning && this.player.paused && !this.player.problem) this.player.setPaused(false);
   }
 

@@ -86,7 +86,7 @@ class Reader {
       const seen = element => element.checkVisibility({ visibilityProperty: true }) && element.getBoundingClientRect().width > 0;
       const bad = [];
       for (const element of document.querySelectorAll('#app button, #app select, #app .card, #app canvas, #app h1, #app h2, #app .status, #app .value, #app p, #edited')) {
-        if (!seen(element) || element.closest('#tabs, #handles, dialog:not([open]), details:not([open]) > div')) continue;
+        if (!seen(element) || element.closest('#tabs, #handles, #obstacleHandles, #resizeObstacle, dialog:not([open]), details:not([open]) > div')) continue;
         const box = element.getBoundingClientRect();
         const frame = element.closest('dialog') ? { left: 0, right: innerWidth, top: -1e6, bottom: 1e6 } : { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
         const card = element.parentElement.closest('.card, h1')?.getBoundingClientRect();
@@ -454,6 +454,48 @@ const flows = {
     assert(after[top + 1][1] < before[top][1] - 3, 'the dragged point moved down');
     assert.equal(await page.$eval('#preset', select => select.value), 'Custom');
     await runs();
+    await reader.click('#undo');
+    await reader.until(original => window.steerpy.editor.getCode('world_config.py') === original, 5000, original);
+
+    // obstacles: add one, move it and turn it with the keys, remove and undo, then save
+    const obstacles = () => page.$$eval('#obstacleHandles button', buttons => buttons.length);
+    await page.click('#editPath');
+    await reader.until(() => document.getElementById('bigView').classList.contains('editing') && !document.getElementById('bigView').hidden);
+    const count = await obstacles();
+    assert.equal(count, (await page.evaluate(() => window.steerpy.player.world.obstacles.length)));
+    assert.equal(await page.$eval('#turnObstacle', button => button.disabled), true);
+    await page.click('#addObstacle');
+    assert.equal(await obstacles(), count + 1);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('r');
+    await page.keyboard.press('r');
+    await page.click('#turnObstacle');
+    await page.click('#removePoint');
+    assert.equal(await obstacles(), count);
+    await page.click('#undoPoint');
+    assert.equal(await obstacles(), count + 1);
+    // resize: drag the corner grip along the obstacle, which points 45° up and right, then one arrow key for the width
+    assert.equal(await reader.hidden('resizeObstacle'), true);
+    await page.click('#obstacleHandles button:last-child');
+    assert.equal(await reader.hidden('resizeObstacle'), false);
+    const grip = await page.$eval('#resizeObstacle', button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return [x + width / 2, y + height / 2];
+    });
+    await page.mouse.move(...grip);
+    await page.mouse.down();
+    await page.mouse.move(grip[0] + 30, grip[1] - 30, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.press('ArrowUp');
+    await page.click('#closeBig');
+    await reader.until(() => /^Your obstacles are saved in world_config/.test(document.getElementById('toastText').textContent));
+    await reader.until(count => window.steerpy.player.world.obstacles.length === count + 1, 5000, count);
+    const added = await page.evaluate(() => window.steerpy.player.world.obstacles.at(-1));
+    assert.equal(added.heading_deg, 45);
+    assert(added.length > 3, `the obstacle got longer: ${added.length}`);
+    assert.equal(added.width, 1.7);
+    assert.match(await reader.code('world_config.py'), /^ {4}\(-?[\d.]+, -?[\d.]+, [\d.]+, 1\.7, 45\),$/m);
+    assert.equal(await page.$eval('#preset', select => select.value), 'Custom');
     await reader.click('#undo');
     await reader.until(original => window.steerpy.editor.getCode('world_config.py') === original, 5000, original);
 

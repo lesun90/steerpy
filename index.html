@@ -125,11 +125,15 @@
       <div class="canvas-area" id="bigArea">
         <canvas id="bigCanvas" aria-hidden="true"></canvas>
         <div id="handles"></div>
+        <div id="obstacleHandles"></div>
+        <button type="button" id="resizeObstacle" title="Drag to resize the obstacle" hidden></button>
       </div>
       <div class="big-bar">
         <p id="bigText" aria-live="polite"></p>
         <button class="button small edit-only" id="addPoint">Add point</button>
-        <button class="button small edit-only" id="removePoint">Remove point</button>
+        <button class="button small edit-only" id="addObstacle">Add obstacle</button>
+        <button class="button small edit-only" id="turnObstacle" title="Turn the obstacle 15° (R, or Shift+R the other way)">Turn</button>
+        <button class="button small edit-only" id="removePoint">Remove</button>
         <button class="button small edit-only" id="undoPoint">Undo</button>
       </div>
     </div>

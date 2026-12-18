@@ -213,13 +213,22 @@ select, dialog input:not([type=checkbox]) {
 .big-bar p { flex: 1 1 190px; color: var(--ink-2); font-size: var(--text-small); }
 .big-bar p.warn { color: var(--bad); font-weight: 600; }
 #bigView:not(.editing) .button.edit-only { display: none; }
-#handles button {
+#handles button, #obstacleHandles button {
   position: absolute; width: 28px; height: 28px; margin: -14px; border: 0; padding: 0;
   display: grid; place-items: center; background: none; cursor: move; touch-action: none;
 }
 #handles button::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--ink); background: var(--card); }
 #handles button:first-child::before { border-radius: 50%; }
-#handles button.selected::before, #handles button:hover::before { background: var(--orange); }
+#obstacleHandles button::before { content: ""; width: 8px; height: 8px; border: 2px solid var(--ink); background: var(--card); transform: rotate(45deg); }
+#resizeObstacle {
+  position: absolute; width: 24px; height: 24px; margin: -12px; border: 0; padding: 0;
+  display: grid; place-items: center; background: none; touch-action: none;
+}
+#resizeObstacle[hidden] { display: none; }
+#resizeObstacle::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--ink); background: var(--card); box-shadow: 0 0 0 1px var(--card); }
+#resizeObstacle:hover::before, #resizeObstacle:focus-visible::before { background: var(--orange); }
+#handles button.selected::before, #handles button:hover::before,
+#obstacleHandles button.selected::before, #obstacleHandles button:hover::before { background: var(--orange); }
 
 /* ---- track, top view and plots */
 

@@ -44,7 +44,7 @@ export function initKeyboard(player, actions, view3d, bigView) {
     }
     else if (key === '+' || key === '=') zoom(1.15);
     else if (key === '-' || key === '_') zoom(1 / 1.15);
-    else if (document.activeElement?.closest('[role=tab], #handles')) return;
+    else if (document.activeElement?.closest('[role=tab], #handles, #obstacleHandles, #resizeObstacle')) return;
     else if (drive(code, true)) { /* done */ }
     else if (document.activeElement === $('stage') && code in LOOK) view3d.look(...LOOK[code]);
     else return;

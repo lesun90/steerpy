@@ -1,24 +1,29 @@
 # planner.py
+import math
 
-def planner(car, world_model=None):
-    if world_model is None:
-        return []
+TARGET_SPEED = 5.0  # meters per second
+POINTS = 25         # how many dots
 
-    path = world_model.road_data.get("path", [])
-    if not path:
-        return []
 
-    closest_i = min(
-        range(len(path)),
-        key=lambda i: (path[i][0] - car.x) ** 2 + (path[i][1] - car.y) ** 2,
-    )
-
+def planner(car, world_model):
+    # the middle of the road, from
+    # the point nearest to the car
+    path = world_model.road_data["path"]
     trajectory = []
-    horizon = 50
-    for step in range(horizon):
-        idx = (closest_i + step) % len(path)
-        x, y = path[idx]
-        target_speed = 6.0
-        trajectory.append((x, y, target_speed))
+    for x, y in path[:POINTS]:
+        trajectory.append((x, y, TARGET_SPEED))
 
+    # three points along every parked car:
+    # its middle, and 0.35 of its length
+    # toward each end. The zone around
+    # them (SAFE_DISTANCE) reaches past
+    # the ends anyway.
+    car.obstacle_points = []
+    for obstacle in world_model.obstacles:
+        angle = math.radians(obstacle["heading_deg"])
+        for part in [-0.35, 0, 0.35]:
+            along = part * obstacle["length"]
+            car.obstacle_points.append((
+                obstacle["x"] + along * math.cos(angle),
+                obstacle["y"] + along * math.sin(angle)))
     return trajectory

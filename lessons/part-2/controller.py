@@ -1,179 +1,200 @@
 # controller.py
 import math
 import random
-from collections import namedtuple
 
-# ---- Predictive model parameters (must match your car_config.py) ----
-WHEELBASE   = 2.8     # axle-to-axle distance in meters
-ACCEL_FORCE = 12.0    # peak acceleration at accel_cmd = 1.0 (m/s^2)
-FRICTION    = 0.16    # speed decay coefficient per second
-STEER       = 40.0    # max front-wheel angle (deg); steer_cmd * STEER = wheel angle
+# how far the driver thinks ahead,
+# in steps of 0.1 seconds
+HORIZON = 12
+# how many steps of a plan to drive
+# before planning again
+REPLAN_EVERY = 1
 
-# DT_MPC: time step used inside the predictive model.
-# At 8 m/s: DT_MPC=0.1 -> each step ~0.8 m, HORIZON=12 -> ~9.6 m of lookahead.
-# If set to 1/60 (real frame time): each step = 0.13 m, HORIZON=12 -> only 1.6 m.
-DT_MPC = 0.1
+# what the driver cares about:
+# staying on the dots,
+WEIGHT_LINE = 2
+# driving at the right speed,
+WEIGHT_SPEED = 2
+# and keeping away from parked cars
+WEIGHT_CRASH = 30
+# meters from the middle of our car
+# to a point of a parked car
+SAFE_DISTANCE = 2.9
 
-# ---- MPC settings ----
-HORIZON   = 12    # how many steps to simulate forward
+# how the driver looks for a plan:
+# "gradient_descent" or "random_sampling"
+SEARCH = "gradient_descent"
+# random_sampling: how many plans
+SAMPLES = 200
+# gradient_descent: steps downhill
+ITERATIONS = 8
+# how long one step is, counted over
+# all 24 numbers of a plan together
+STEP_SIZE = 0.3
+# how far the foot feels around
+NUDGE = 0.05
+# begin with the last plan?
+WARM_START = True
 
-# Random shooting
-N_SAMPLES = 200   # candidate sequences per frame
+# the model: what the driver knows
+# about the car
+MAX_STEER = 40   # degrees
+ENGINE = 12      # m/s faster per s
+FRICTION = 0.16  # speed lost per s
+WHEELBASE = 2.8  # meters
 
-# Gradient descent
-OPT_ITERS = 8     # gradient steps per frame
-OPT_EPS   = 0.05  # finite difference perturbation size
-OPT_STEP  = 0.3   # normalized gradient step size
+DT = 0.1  # seconds per predicted step
 
-# Switch: False = random shooting, True = gradient descent
-USE_OPTIMIZER = True
-
-# ---- Cost weights ----
-W_LAT    = 10.0   # lateral deviation from lane center
-W_SPEED  = 2.0    # speed error
-W_STEER  = 0.05   # steering magnitude
-W_DSTEER = 0.5    # steering rate: penalizes (steer[k] - steer[k-1])^2
-W_CORNER = 0.3    # lateral g-force: penalizes speed^2 * steer^2 (fast cornering)
-
-# ---- Module state ----
-_opt_start = None   # warm start for gradient descent
-
-CarState = namedtuple("CarState", ["x", "y", "heading", "speed", "steer_deg"])
-
-def clamp(v, lo, hi):
-    return lo if v < lo else (hi if v > hi else v)
-
-
-def model(state, accel_cmd, steer_cmd):
-    """One bicycle-model step at DT_MPC seconds. Returns a new CarState."""
-    x, y, heading, speed, steer_deg = state
-    steer_deg = steer_cmd * STEER
-
-    speed += accel_cmd * ACCEL_FORCE * DT_MPC
-    speed *= (1.0 - FRICTION * DT_MPC)
-    speed  = clamp(speed, -12.0, 36.0)
-
-    yaw_rate = (speed / WHEELBASE) * math.tan(-math.radians(steer_deg))
-    heading += math.degrees(yaw_rate * DT_MPC)
-
-    rad = math.radians(heading)
-    x  += math.cos(rad) * speed * DT_MPC
-    y  += math.sin(rad) * speed * DT_MPC
-
-    return CarState(x, y, heading, speed, steer_deg)
+# a plan: pedal and wheel for each step.
+# Straight on, no pedal: the plan that
+# assumes nothing.
+STRAIGHT_ON = [(0.0, 0.0)] * HORIZON
+plan = STRAIGHT_ON
+tried_plans = []
+frame = 0
 
 
-def rollout(init, controls, trajectory):
-    """Simulate a control sequence from init. Returns total accumulated cost."""
-    state      = init
-    cost       = 0.0
-    n          = len(trajectory)
-    ref_idx    = 1
-    prev_steer = state.steer_deg / STEER   # normalize to [-1, 1] command space
+def predict(x, y, angle, speed, pedal, wheel):
+    # where will the car be one step later?
+    speed += pedal * ENGINE * DT
+    speed -= speed * FRICTION * DT
+    turn = math.tan(math.radians(wheel * MAX_STEER))
+    angle -= speed / WHEELBASE * turn * DT
+    x += math.cos(angle) * speed * DT
+    y += math.sin(angle) * speed * DT
+    return x, y, angle, speed
 
-    for accel_cmd, steer_cmd in controls:
-        state = model(state, accel_cmd, steer_cmd)
 
-        # Advance ref_idx to the closest trajectory point ahead of the car.
-        # Needed because DT_MPC > DT: each planning step skips several path points.
-        while ref_idx + 1 < n:
-            d_cur  = (trajectory[ref_idx][0]     - state.x) ** 2 + (trajectory[ref_idx][1]     - state.y) ** 2
-            d_next = (trajectory[ref_idx + 1][0] - state.x) ** 2 + (trajectory[ref_idx + 1][1] - state.y) ** 2
-            if d_next < d_cur:
-                ref_idx += 1
-            else:
+def cost(plan, car, trajectory):
+    # drive the plan in the mind, and
+    # add up everything that we do not like.
+    # trajectory: the planner's dots,
+    # each (x, y, speed)
+    x, y, speed = car.x, car.y, car.speed
+    angle = math.radians(car.angle)
+    total = 0.0
+    nearest = 0
+    for pedal, wheel in plan:
+        x, y, angle, speed = predict(
+            x, y, angle, speed, pedal, wheel)
+
+        # which dot are we at now?
+        line_error = math.dist((x, y), trajectory[nearest][:2])
+        while nearest + 1 < len(trajectory):
+            next_point = trajectory[nearest + 1][:2]
+            next_error = math.dist((x, y), next_point)
+            if next_error > line_error:
                 break
-        tx, ty, t_speed = trajectory[ref_idx]
+            nearest += 1
+            line_error = next_error
 
-        # Lateral error: cross product of heading and displacement
-        dx, dy  = tx - state.x, ty - state.y
-        rad     = math.radians(state.heading)
-        hx, hy  = math.cos(rad), math.sin(rad)
-        lat_err = hx * dy - hy * dx
+        speed_error = trajectory[nearest][2] - speed
 
-        cost += W_LAT    * lat_err ** 2
-        cost += W_SPEED  * (t_speed - state.speed) ** 2
-        cost += W_STEER  * steer_cmd ** 2
-        cost += W_DSTEER * (steer_cmd - prev_steer) ** 2
-        cost += W_CORNER * state.speed ** 2 * steer_cmd ** 2
-        prev_steer = steer_cmd
-
-    return cost
+        total += WEIGHT_LINE * line_error ** 2
+        total += WEIGHT_SPEED * speed_error ** 2
+        for point in car.obstacle_points:
+            distance = math.dist((x, y), point)
+            too_close = SAFE_DISTANCE - distance
+            if too_close > 0:
+                total += WEIGHT_CRASH * too_close
+    return total
 
 
-def mpc_step_random(init, trajectory):
-    """Random shooting: try N_SAMPLES random sequences, return the best first action."""
-    best_cost = float("inf")
-    best_seq  = [(0.0, 0.0)] * HORIZON
-
-    for _ in range(N_SAMPLES):
-        seq = [
-            (random.uniform(-1.0, 1.0),
-             random.uniform(-1.0, 1.0))
-            for _ in range(HORIZON)
-        ]
-        cost = rollout(init, seq, trajectory)
-        if cost < best_cost:
-            best_cost = cost
-            best_seq  = seq
-
-    return best_seq[0]
+def random_sampling(car, trajectory):
+    # try random plans, keep the best one
+    for i in range(SAMPLES):
+        plan = []
+        for step in range(HORIZON):
+            pedal = random.uniform(-1, 1)
+            wheel = random.uniform(-1, 1)
+            plan.append((pedal, wheel))
+        tried_plans.append(plan)
+    costs = [cost(p, car, trajectory) for p in tried_plans]
+    return tried_plans[costs.index(min(costs))]
 
 
-def fd_gradient(init, controls, trajectory):
-    """Finite-difference gradient of rollout cost w.r.t. every control variable."""
-    controls  = list(controls)
-    base_cost = rollout(init, controls, trajectory)
-    grads     = []
-
-    for k in range(len(controls)):
-        accel, steer = controls[k]
-
-        controls[k] = (clamp(accel + OPT_EPS, -1.0, 1.0), steer)
-        grad_accel   = (rollout(init, controls, trajectory) - base_cost) / OPT_EPS
-        controls[k]  = (accel, steer)
-
-        controls[k] = (accel, clamp(steer + OPT_EPS, -1.0, 1.0))
-        grad_steer   = (rollout(init, controls, trajectory) - base_cost) / OPT_EPS
-        controls[k]  = (accel, steer)
-
-        grads.append((grad_accel, grad_steer))
-
-    return grads
+def gradient_descent(plan, car, trajectory):
+    # walk downhill: make one plan better,
+    # one step at a time
+    for i in range(ITERATIONS):
+        tried_plans.append(plan)
+        slope = gradient(plan, car, trajectory)
+        # shorter steps in later iterations
+        size = STEP_SIZE * (1 - i / ITERATIONS)
+        plan = gradient_step(plan, slope, size)
+    return plan
 
 
-def mpc_step_opt(init, trajectory):
-    """Gradient descent: improve a control sequence."""
-    global _opt_start
+def gradient(plan, car, trajectory):
+    # the slope: nudge each number up, and
+    # see how much the cost changes.
+    # Up is enough: if more is worse,
+    # less is better.
+    here = cost(plan, car, trajectory)
+    slope = []
+    for i, (pedal, wheel) in enumerate(plan):
+        a = plan[:i] + [(pedal + NUDGE, wheel)] + plan[i + 1:]
+        b = plan[:i] + [(pedal, wheel + NUDGE)] + plan[i + 1:]
+        slope.append((cost(a, car, trajectory) - here,
+                      cost(b, car, trajectory) - here))
+    return slope
 
-    if _opt_start is None or len(_opt_start) != HORIZON:
-        controls = [(0.0, 0.0)] * HORIZON
-    else:
-        # Warm start: shift last solution forward by one step
-        controls = list(_opt_start[1:]) + [(0.0, 0.0)]
 
-    for _ in range(OPT_ITERS):
-        grads      = fd_gradient(init, controls, trajectory)
-        total_norm = sum(ga ** 2 + gs ** 2 for ga, gs in grads) ** 0.5 + 1e-9
-        controls   = [
-            (clamp(a - OPT_STEP * ga / total_norm, -1.0, 1.0),
-             clamp(s - OPT_STEP * gs / total_norm, -1.0, 1.0))
-            for (a, s), (ga, gs) in zip(controls, grads)
-        ]
+def gradient_step(plan, slope, size):
+    # move every number against its slope.
+    # Dividing by the steepness makes the
+    # whole step `size` long.
+    numbers = [s for pair in slope for s in pair]
+    steepness = math.hypot(*numbers) + 1e-9
+    new_plan = []
+    for (pedal, wheel), (a, b) in zip(plan, slope):
+        pedal -= size / steepness * a
+        wheel -= size / steepness * b
+        new_plan.append((limit(pedal), limit(wheel)))
+    return new_plan
 
-    _opt_start = controls
-    return controls[0]
+
+def limit(value):
+    return max(-1.0, min(1.0, value))
+
+
+def draw(plan, car, width, color):
+    x, y, speed = car.x, car.y, car.speed
+    angle = math.radians(car.angle)
+    line = [(x, y)]
+    for pedal, wheel in plan:
+        x, y, angle, speed = predict(
+            x, y, angle, speed, pedal, wheel)
+        line.append((x, y))
+    drawLine(line, width, color)
 
 
 def controller(car, trajectory):
+    global plan, frame
     if not trajectory:
         return [0.0, 0.0]
 
-    init = CarState(car.x, car.y, car.angle, car.speed, car.steer_angle)
+    # SteerPy asks 60 times per second,
+    # so one step of the plan is 6 frames
+    now = frame % (6 * REPLAN_EVERY)
+    if now == 0:
+        tried_plans.clear()
+        if SEARCH == "random_sampling":
+            plan = random_sampling(car, trajectory)
+        elif WARM_START:
+            # last plan, minus the steps already
+            # done; its last step is repeated
+            warm_start_plan = plan[REPLAN_EVERY:]
+            warm_start_plan += plan[-1:] * REPLAN_EVERY
+            plan = gradient_descent(warm_start_plan,
+                                    car, trajectory)
+        else:
+            plan = gradient_descent(STRAIGHT_ON, car, trajectory)
+    frame += 1
+    step = now // 6
 
-    if USE_OPTIMIZER:
-        accel_cmd, steer_cmd = mpc_step_opt(init, trajectory)
-    else:
-        accel_cmd, steer_cmd = mpc_step_random(init, trajectory)
+    if step == 0:
+        for tried in tried_plans[:40]:
+            draw(tried, car, 0.1, "gray")
+    draw(plan[step:], car, 0.3, "orange")
 
-    return [accel_cmd, steer_cmd]
+    return list(plan[step])

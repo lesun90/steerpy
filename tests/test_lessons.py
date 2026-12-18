@@ -88,30 +88,39 @@ class LessonTest(unittest.TestCase):
         sim = lesson("part-0", **{"world_config.py": world, "controller.py": controller})
         self.assertLess(drive(sim, 60), sim.road.width / 2)
 
+    def test_part_2_goes_around_the_parked_car(self):
+        sim = lesson("part-2")
+        self.assertLess(drive(sim, 8), sim.road.width / 2)
+        self.assertIsNone(sim.last_contact, "never touches the parked car")
+        self.assertLess(sim.car.x, 0, "past the parked car at (4, 36)")
+        drive(sim, 10)
+        self.assertAlmostEqual(sim.car.speed, 5.0, delta=0.3)
+
+    def test_part_2_holds_an_empty_road(self):
+        world = (LESSONS / "part-2" / "world_config.py").read_text(encoding="utf-8")
+        empty = re.sub(r"^obstacles = .*$", "obstacles = []", world, flags=re.M)
+        self.assertNotEqual(empty, world)
+        sim = lesson("part-2", **{"world_config.py": empty})
+        self.assertLess(drive(sim, 60), 0.5)
+        self.assertAlmostEqual(sim.car.speed, 5.0, delta=0.3)
+
     def test_part_2_suggestions_do_what_they_say(self):
-        shaky, loose, fast = (suggestion("part-2", number) for number in range(3))
+        waits, short, guess = (suggestion("part-2", number) for number in range(3))
+        self.assertLess(drive(waits, 10), 0.5)
+        self.assertLess(abs(waits.car.speed), 0.2, "waits behind the parked car")
+        self.assertGreater(waits.car.x, 5)
+
+        drive(short, 4)
+        self.assertIsNotNone(short.last_contact, "drives into the parked car")
+
         turned = []
-        for sim in (shaky, loose):
+        for sim in (lesson("part-2"), guess):
             angles = []
-            for _ in range(300):
+            for _ in range(600):
                 sim.step()
                 angles.append(sim.car.steer_angle)
             turned.append(sum(abs(b - a) for a, b in zip(angles, angles[1:])))
-        self.assertGreater(turned[0], 10 * turned[1])
-        self.assertLess(drive(fast, 5), fast.road.width / 2)
-        self.assertGreater(fast.car.speed, 8)
-
-    def test_part_2_holds_the_road(self):
-        sim = lesson("part-2")
-        self.assertLess(drive(sim, 5), 1.0)
-        self.assertGreater(sim.car.speed, 5.5)
-
-    def test_part_2_passes_the_point_where_the_loop_closes(self):
-        world = (LESSONS / "part-2" / "world_config.py").read_text(encoding="utf-8")
-        near_the_end = world + "\ncar_init = [-42, -10, -120, 0, 5]\n"
-        sim = lesson("part-2", **{"world_config.py": near_the_end})
-        self.assertLess(drive(sim, 7), 1.0)
-        self.assertGreater(sim.car.x, -40)
+        self.assertGreater(turned[1], 3 * turned[0])
 
 
 if __name__ == "__main__":

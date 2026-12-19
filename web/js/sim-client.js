@@ -20,9 +20,11 @@ export class SimClient {
   /** Start a fresh worker. Anything the old one was doing is dropped. */
   boot(sources) {
     this._end();
-    this.worker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data }) => this._receive(data);
-    this.worker.onerror = event => this._stop(event.message || 'the Python worker failed to start');
+    const worker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
+    this.worker = worker;
+    // a stopped worker's last message or error can still be on its way: it must not reach the new one
+    worker.onmessage = ({ data }) => { if (this.worker === worker) this._receive(data); };
+    worker.onerror = event => { if (this.worker === worker) this._stop(event.message || 'the Python worker failed to start'); };
     this.busy = true;
     return this.request('boot', { sources }).finally(() => { this.busy = false; this._watch(); });
   }
@@ -76,7 +78,10 @@ export class SimClient {
 
   _end() {
     clearTimeout(this.timer);
-    this.worker?.terminate();
+    if (this.worker) {
+      this.worker.onmessage = this.worker.onerror = null;
+      this.worker.terminate();
+    }
     this.worker = null;
     const waiting = [...this.pending.values()];
     this.pending.clear();

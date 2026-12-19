@@ -28,7 +28,7 @@ export function drawTopView(canvas, player, camera, edit = null) {
   ctx.translate(width / 2, height / 2);
   ctx.scale(camera.scale, -camera.scale);
   ctx.translate(-camera.x, -camera.y);
-  ctx.lineJoin = 'round';
+  ctx.lineJoin = ctx.lineCap = 'round';   // a line of two points close together is a dot
   drawGrid(ctx, camera, width * pixel, height * pixel);
   drawRoad(ctx, path ?? world.path, world, pixel);
   obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, pixel, i === edit?.picked));

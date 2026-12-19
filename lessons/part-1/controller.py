@@ -8,8 +8,10 @@ KI_SPEED = 0.02
 # the wheel
 KP_STEER = 0.5
 KD_STEER = 0.0
-# which point to aim at, 0 to 14
-LOOKAHEAD = 4
+# how far ahead to aim, in meters
+# along the planner path, from its
+# point nearest to the car
+LOOKAHEAD = 4.0
 
 DT = 1 / 60  # seconds per step
 
@@ -54,6 +56,24 @@ def lateral_error(car, x, y):
     return math.cos(angle) * dy - math.sin(angle) * dx
 
 
+def aim_point(car, trajectory):
+    # the point of the planner path
+    # LOOKAHEAD meters on from its point
+    # nearest to the car: (x, y, speed),
+    # between the two points around it
+    nearest = min(range(len(trajectory)), key=lambda i: math.dist(
+        trajectory[i][:2], (car.x, car.y)))
+    walked = 0.0
+    for a, b in zip(trajectory[nearest:], trajectory[nearest + 1:]):
+        step = math.dist(a[:2], b[:2])
+        if step > 0 and walked + step >= LOOKAHEAD:
+            f = (LOOKAHEAD - walked) / step
+            return tuple(a[k] + (b[k] - a[k]) * f for k in range(3))
+        walked += step
+    # the path ends sooner: its last point
+    return trajectory[-1][:3]
+
+
 def controller(car, trajectory):
     if not trajectory:
         # no planner path: touch nothing
@@ -61,7 +81,7 @@ def controller(car, trajectory):
 
     # a point is (x, y, speed, ...):
     # PID needs only the first three
-    x, y, target_speed = trajectory[LOOKAHEAD][:3]
+    x, y, target_speed = aim_point(car, trajectory)
     # show which point we aim at
     drawLine([(car.x, car.y), (x, y)], 0.2, "orange")
 

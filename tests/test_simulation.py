@@ -224,6 +224,28 @@ class WhatReadersSee(unittest.TestCase):
         ])
         self.assertEqual(sim.lines[0]["color"], "red")
 
+    def test_a_line_drawn_again_shows_what_it_holds_now(self):
+        # the same objects every frame: a kept line of tuples, and lists that change in place
+        draw = "\n".join([
+            "kept = [(0, 0), (1, 1)]",
+            "trail = [[0, 0], [1, 1]]",
+            "grows = [(0, 0), (1, 1)]",
+            "def controller(car, trajectory):",
+            "    trail[1][0] += 1",
+            "    grows[1] = (grows[1][0] + 1, 1)",
+            "    grows.append((9, 9))",
+            "    drawLine(kept)",
+            "    drawLine(trail)",
+            "    drawLine(grows)",
+            "    return [0, 0]",
+        ])
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "planner.py": NO_PLANNER, "controller.py": draw})
+        for _ in range(3):
+            sim.step()
+            now = sim._behavior["files"]["controller.py"]
+            self.assertEqual([line["points"] for line in sim.lines],
+                             [[list(map(float, point)) for point in now[name]] for name in ("kept", "trail", "grows")])
+
     def test_draw_line_in_a_panel(self):
         draw = "\n".join([
             "def controller(car, trajectory):",

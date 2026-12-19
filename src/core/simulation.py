@@ -2,6 +2,7 @@
 """The simulator: one fixed step at a time, with no clock, screen or browser."""
 
 import math
+import operator
 import pathlib
 import random
 import sys
@@ -129,6 +130,7 @@ class Simulation:
         car, world = self.car, self.world_model
         before = dict(vars(car))
         lines, self.lines = self.lines, []
+        self._known_before, self._known = self._known, {}
         panels, self.panels = self.panels, {}
         self._sensor_pose = (car.x, car.y, car.angle)
         self.sensors.new_frame()
@@ -302,6 +304,9 @@ class Simulation:
         self.off_path_max = 0.0       # the largest distance from the path since the start
         self.lines = []
         self.panels = {}
+        # lines drawn this step and the step before, with their points: see _points()
+        self._known = {}
+        self._known_before = {}
         self._sensor_pose = (car.x, car.y, car.angle)
         self.suspension = Suspension()
         self._measure_position()
@@ -372,7 +377,7 @@ class Simulation:
     def _draw_line(self, line, width=0.12, color="rgba(125,249,255,.95)", panel=None, axes=None):
         """panel: the name of a plot of its own, for points that are not (x, y) on the ground, such as
         (s, l) or (t, s). axes: the names of its axes, across and up."""
-        points = normalize_line(line)
+        points = self._points(line)
         if len(points) < 2:
             return
         try:
@@ -394,6 +399,19 @@ class Simulation:
         lines.append(drawn)
         if len(lines) > MAX_LINES:
             del lines[0]
+
+    def _points(self, line):
+        """normalize_line(line), remembered for a list or tuple of tuples. A planner's lines are drawn
+        again on every frame until its next run, as the same objects: while a line holds the very same
+        point tuples, which cannot change, its points are the same as before."""
+        known = self._known.get(id(line)) or self._known_before.get(id(line))
+        if known and known[0] is line and len(line) == len(known[1]) and all(map(operator.is_, line, known[1])):
+            self._known[id(line)] = known
+            return known[2]
+        points = normalize_line(line)
+        if type(line) in (list, tuple) and all(type(point) is tuple for point in line):
+            self._known[id(line)] = (line, tuple(line), points)
+        return points
 
     @staticmethod
     def _check_finite(car):

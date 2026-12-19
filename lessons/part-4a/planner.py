@@ -1,4 +1,5 @@
 # planner.py
+import bisect
 import math
 
 TARGET_SPEED = 5.0  # meters per second
@@ -171,6 +172,18 @@ def to_sl(reference_line, x, y):
     along = dx * math.cos(theta) + dy * math.sin(theta)
     across = -dx * math.sin(theta) + dy * math.cos(theta)
     return s + along, across
+
+
+
+def point_at(reference_line, s):
+    # the point of the reference line
+    # nearest to s. Its points are in
+    # order of s: bisect finds the
+    # first one at or past s, and the
+    # one before it may be nearer
+    i = bisect.bisect_left(reference_line, s, key=lambda p: p[4])
+    return min(reference_line[max(0, i - 1):i + 1],
+               key=lambda p: abs(p[4] - s))
 
 
 def obstacle_boxes(world_model, reference_line):
@@ -381,7 +394,7 @@ def draw_both(reference_line, sl_points, width, color):
     # s across, l up
     road = []
     for s, l in sl_points:
-        point = min(reference_line, key=lambda p: abs(p[4] - s))
+        point = point_at(reference_line, s)
         x, y, _, _ = to_xy(point, l, 0, 0)
         theta = point[2]
         road.append((x + (s - point[4]) * math.cos(theta),
@@ -443,7 +456,7 @@ def planner(car, world_model):
     # 2. where the car, the obstacles
     # and the last plan are on it, in SL
     s0, l0 = to_sl(reference_line, car.x, car.y)
-    point = min(reference_line, key=lambda p: abs(p[4] - s0))
+    point = point_at(reference_line, s0)
     # how fast l changes per meter: from
     # the car's heading against the road's
     heading = math.radians(car.angle) - point[2]

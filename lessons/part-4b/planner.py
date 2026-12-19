@@ -1,4 +1,5 @@
 # planner.py
+import bisect
 import math
 
 TARGET_SPEED = 5.0  # meters per second
@@ -258,6 +259,18 @@ def to_sl(reference_line, x, y):
     return s + along, across
 
 
+
+def point_at(reference_line, s):
+    # the point of the reference line
+    # nearest to s. Its points are in
+    # order of s: bisect finds the
+    # first one at or past s, and the
+    # one before it may be nearer
+    i = bisect.bisect_left(reference_line, s, key=lambda p: p[4])
+    return min(reference_line[max(0, i - 1):i + 1],
+               key=lambda p: abs(p[4] - s))
+
+
 def to_xy(point, l, dl, ddl):
     # a point of the reference line, moved l
     # to the left: x, y, and the heading
@@ -331,7 +344,7 @@ def start_state(car, reference_line, last_sl):
     # the car's aim does not jump; else
     # from the car itself
     s0, l0 = to_sl(reference_line, car.x, car.y)
-    point = min(reference_line, key=lambda p: abs(p[4] - s0))
+    point = point_at(reference_line, s0)
     # how fast l changes per meter: from
     # the car's heading against the road's
     heading = math.radians(car.angle) - point[2]
@@ -535,8 +548,7 @@ def path_points(reference_line, s0, path, end_s):
     # with s from the car along the path;
     # and the same points as (x, y, l,
     # dl, ddl), for the next run
-    x, y, theta, kappa, s = min(reference_line,
-                                key=lambda p: abs(p[4] - s0))
+    x, y, theta, kappa, s = point_at(reference_line, s0)
     here = (x + (s0 - s) * math.cos(theta),
             y + (s0 - s) * math.sin(theta), theta, kappa, s0)
     path_profile = []
@@ -599,19 +611,35 @@ def predict(mover, reference_line, t):
     # where a moving obstacle will be in
     # t seconds, and which way it will
     # face (radians): a car keeps to its
-    # lane at its speed now; a pedestrian
-    # walks on in a straight line
+    # lane at its speed now, the way it
+    # heads along the road (towards the
+    # car, if it comes the other way); a
+    # pedestrian walks on in a straight
+    # line
     angle = math.radians(mover["heading_deg"])
     if mover["kind"] != "car":
         return (mover["x"] + mover["speed"] * t * math.cos(angle),
                 mover["y"] + mover["speed"] * t * math.sin(angle),
                 angle)
     s, l = to_sl(reference_line, mover["x"], mover["y"])
-    s += mover["speed"] * t
-    point = min(reference_line, key=lambda p: abs(p[4] - s))
+    if comes_toward(mover, reference_line):
+        s -= mover["speed"] * t
+    else:
+        s += mover["speed"] * t
+    point = point_at(reference_line, s)
     x, y, theta, _ = to_xy(point, l, 0, 0)
     return (x + (s - point[4]) * math.cos(theta),
             y + (s - point[4]) * math.sin(theta), theta)
+
+
+def comes_toward(mover, reference_line):
+    # a car that heads the other way
+    # along the road, towards our car
+    if mover["kind"] != "car":
+        return False
+    s, _ = to_sl(reference_line, mover["x"], mover["y"])
+    theta = point_at(reference_line, s)[2]
+    return math.cos(math.radians(mover["heading_deg"]) - theta) < 0
 
 
 def regions(world_model, reference_line, path_profile, car, times):
@@ -621,10 +649,14 @@ def regions(world_model, reference_line, path_profile, car, times):
     # s to) where the car would touch it
     # or come closer than SAFE_GAP to its
     # side; None while it is off the path.
-    # A pedestrian who may stop keeps
-    # every stretch from earlier times
+    # Two keep every stretch from earlier
+    # times: a pedestrian who may stop,
+    # and a car that comes towards ours,
+    # which our car cannot pass through
     result = []
     for mover in world_model.moving_obstacles:
+        keeps = (comes_toward(mover, reference_line)
+                 or (mover["kind"] == "pedestrian" and PEDESTRIAN_MAY_STOP))
         stretches = []
         for t in times:
             x, y, angle = predict(mover, reference_line, t)
@@ -646,8 +678,7 @@ def regions(world_model, reference_line, path_profile, car, times):
                 stretch = (min(s_values) - car.length / 2,
                            max(s_values) + car.length / 2)
             earlier = stretches[-1] if stretches else None
-            if (mover["kind"] == "pedestrian" and PEDESTRIAN_MAY_STOP
-                    and earlier is not None):
+            if keeps and earlier is not None:
                 if stretch is None:
                     stretch = earlier
                 else:
@@ -660,14 +691,16 @@ def regions(world_model, reference_line, path_profile, car, times):
 
 def gap_cost(s, speed, stretch):
     # the car at s, at this speed, and one
-    # region's stretch: HIT_COST inside
-    # it; behind it, closer than the gap
-    # (STOP_GAP, and TIME_GAP seconds at
-    # this speed), closer is worse; past
-    # it, closer than STOP_GAP
+    # region's stretch: inside it,
+    # HIT_COST, and more the faster (when
+    # no way stays out, the slowest is
+    # best); behind it, closer than the
+    # gap (STOP_GAP, and TIME_GAP seconds
+    # at this speed), closer is worse;
+    # past it, closer than STOP_GAP
     s_from, s_to = stretch
     if s_from <= s <= s_to:
-        return HIT_COST
+        return HIT_COST * (1 + speed)
     if s < s_from:
         room, wanted = s_from - s, STOP_GAP + TIME_GAP * speed
     else:
@@ -717,6 +750,11 @@ def speed_lattice(start_speed, s_end, regions_st, car):
             fastest = min(TARGET_SPEED, speed + MAX_ACCEL * TIME_STEP)
             first = math.ceil((s0 + slowest * TIME_STEP) / S_STEP - 1e-9)
             final = math.floor((s0 + fastest * TIME_STEP) / S_STEP + 1e-9)
+            # far above the limit (a car that
+            # starts fast), no node is in
+            # reach: the first one past the
+            # hardest braking
+            final = max(final, first)
             # the path ends: its last node
             for k in range(min(first, last), min(final, last) + 1):
                 s1 = k * S_STEP
@@ -766,9 +804,14 @@ def speed_and_time_at(speed_profile, s):
     # the speed at s, and when the car
     # gets there (seconds from now): a
     # straight line between the two
-    # profile points around s
+    # profile points around s. Where the
+    # profile stops, every s past it is
+    # "stop": what comes after the wait,
+    # a later plan will say
     for (t0, s0, v0), (t1, s1, v1) in zip(speed_profile, speed_profile[1:]):
-        if s <= s1 and s1 > s0:
+        if s1 <= s0:
+            return 0.0, math.inf
+        if s <= s1:
             f = max(0.0, (s - s0) / (s1 - s0))
             return v0 + (v1 - v0) * f, t0 + (t1 - t0) * f
     # past the profile's end: on at its
@@ -799,7 +842,7 @@ def draw_both(reference_line, sl_points, width, color):
     # s across, l up
     road = []
     for s, l in sl_points:
-        point = min(reference_line, key=lambda p: abs(p[4] - s))
+        point = point_at(reference_line, s)
         x, y, _, _ = to_xy(point, l, 0, 0)
         theta = point[2]
         road.append((x + (s - point[4]) * math.cos(theta),

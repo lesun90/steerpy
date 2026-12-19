@@ -119,8 +119,8 @@ To add one, also put `steerpy_lesson: <id>` in the post's front matter, which sh
 - `Pause`, and `Step` to advance exactly 1/60 s
 - `Restart run`: the car goes back to the start and your code stays
 - `Chase` / `Side`: where the camera is. Drag to look around.
-- `Track`: smooth or bumpy terrain (a few bumps and rocks), a ready-made path, or `Edit path` to drag the points yourself. The same editor places obstacles: `Add obstacle` puts one in the middle of the view, drag it where you want it, drag the small square at its corner to change its size, `Turn` (or `R`, `Shift+R`) turns it 15°, and `Remove` or `Delete` takes it away. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
-- Drag the top view to look around, and scroll or pinch to zoom; let go and it comes back to the car, and a double click goes back to the usual zoom. The planner's dots are green where it asks the car to speed up and red where it asks it to slow down, as is its strip in the 3D view.
+- `Track`: smooth or bumpy terrain (a few bumps and rocks), a ready-made path, or `Edit path` to drag the points yourself. The same editor places obstacles: `Add obstacle` puts one in the middle of the view, drag it where you want it, drag the small square at its corner to change its size, `Turn` (or `R`, `Shift+R`) turns it 15°, and `Remove` or `Delete` takes it away. `Add car` and `Add pedestrian` put a moving obstacle in the middle of the view, with a route of two points: drag the points, `Add point` adds one after the chosen point, and `Speed here` sets the speed at the chosen point. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
+- Drag the top view to look around, and scroll or pinch to zoom; let go and it comes back to the car, a little ahead of it, and a double click goes back to the usual zoom. The planner's dots are green where it asks the car to speed up and red where it asks it to slow down, as is its strip in the 3D view.
 - The button on the top view makes it larger. There you can drag and zoom.
 - `Settings`: who drives, simulation speed, physics model, car size and limits, sensors, a random track (sandbox only), and the log
 
@@ -164,6 +164,8 @@ Turn on `Show LiDAR in the top view` in `Settings` to see the beams. Your code c
   - `True` for loop tracks
 - `obstacles`:
   - list of obstacle dicts with `x`, `y`, `length`, `width`, `heading_deg`
+- `moving_obstacles`:
+  - list of dicts with `kind` (`"car"` or `"pedestrian"`), `x`, `y`, `length`, `width`, `heading_deg`, `speed`: where each one is now, not where it will go
 - methods:
   - `set_runtime(...)`, `set_road_data(...)`, `set_obstacles(...)`, `set_scenario(...)`, `snapshot()`
 
@@ -193,10 +195,17 @@ obstacles = [
 ]
 obstacle_type = "tires"   # optional; "crates" if left out. Also "concrete", "plastic", "hay", "drums", "striped"
 
+moving_obstacles = [      # optional
+    {"kind": "car", "route": [(-15, -12), (15, -12, 3), (15, 8)], "speed": 5},
+    {"kind": "pedestrian", "route": [(0, -16), (0, -4)], "trigger_m": 15},
+]
+
 car_init = [-15.0, -10.0, 0.0, 0.0, 0.0]  # optional
 ```
 
 Obstacles are solid and do not move. A car that drives into one stops, or scrapes along it and turns. The page then shows `Hit an obstacle`, and the log has the speed of the impact.
+
+A moving obstacle follows its `route`, smoothed like the road. Each point is `(x, y)` or `(x, y, speed)`; the speed changes in a straight line from point to point, and a point without one has the obstacle's `speed` (5 m/s for a car, 1.4 for a pedestrian, if left out). It stops at the end of its route, unless `"loop": True`. Also optional: `length` and `width` (a car is 4.5 × 1.9 m, a pedestrian 0.5 × 0.7), `start_s` (seconds to wait first) and `trigger_m` (wait until the car is this close to the route's first point). It moves the same way on every run. It is solid, like an obstacle, and the LiDAR sees it; it never pushes the car, but waits until it can go on.
 
 ## Troubleshooting
 

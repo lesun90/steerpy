@@ -154,13 +154,14 @@ def _read_movers(raw, fail):
         length, width, speed = MOVER_KINDS[kind]
 
         def number(name, default, low=0.0, n=n):
+            # None only where it is the usual value, as for trigger_m
             value = item.get(name, default)
-            if value is None:
+            if value is None and default is None:
                 return None
-            number = _finite(value)
-            if number is None or number < low:
+            result = _finite(value)
+            if result is None or result < low:
                 fail(f"moving obstacle {n}: {name} must be a number of at least {low:g}")
-            return number
+            return result
 
         speed = number("speed", speed)
         route = []

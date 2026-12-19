@@ -6,6 +6,7 @@ until the car comes that close to its first point, and one that would touch the 
 is until it can go on without touching it. To the car it is a rectangle, like any obstacle.
 """
 
+import bisect
 import math
 
 from .collision import touching
@@ -30,6 +31,7 @@ class Mover:
         self.length, self.width = spec["length"], spec["width"]
         self.loop = spec["loop"]
         self._samples, self._at_points = _smooth(spec["route"], self.loop)
+        self._along = [sample[2] for sample in self._samples]
         self._speeds = [point[2] for point in spec["route"]]
         self.total = self._samples[-1][2]
         self.walked = 0.0          # meters along the route
@@ -93,13 +95,15 @@ class Mover:
         samples = self._samples
         if self.loop:
             walked %= self.total
-        for (x0, y0, d0), (x1, y1, d1) in zip(samples, samples[1:]):
-            if walked <= d1:
-                share = (walked - d0) / max(1e-9, d1 - d0)
-                heading = math.degrees(math.atan2(y1 - y0, x1 - x0))
-                return x0 + (x1 - x0) * share, y0 + (y1 - y0) * share, heading
-        (x0, y0, _), (x1, y1, _) = samples[-2:]
-        return x1, y1, math.degrees(math.atan2(y1 - y0, x1 - x0))
+        # the first sample at or past `walked`, and the one before it
+        i = bisect.bisect_left(self._along, walked, 1)
+        if i == len(samples):
+            (x0, y0, _), (x1, y1, _) = samples[-2:]
+            return x1, y1, math.degrees(math.atan2(y1 - y0, x1 - x0))
+        (x0, y0, d0), (x1, y1, d1) = samples[i - 1], samples[i]
+        share = (walked - d0) / max(1e-9, d1 - d0)
+        heading = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        return x0 + (x1 - x0) * share, y0 + (y1 - y0) * share, heading
 
 
 def _within(trigger_m, car_box, point):

@@ -139,6 +139,8 @@ class WorldFile(unittest.TestCase):
             ('[{"kind": "car", "route": [(0, 0)]}]', "at least 2 different points"),
             ('[{"kind": "car", "route": [(0, 0), (5, 0), (9, 0)], "loop": True, "speed": -1}]', "speed must be"),
             ('[{"kind": "car", "route": [(0, 0), (9, 0, -2)]}]', "must not be below 0"),
+            ('[{"kind": "car", "route": [(0, 0), (9, 0)], "length": None}]', "length must be"),
+            ('[{"kind": "pedestrian", "route": [(0, 0), (9, 0)], "speed": None}]', "speed must be"),
             ('[("car", 0, 0)]', "must be a dict"),
         ]:
             with self.subTest(movers):

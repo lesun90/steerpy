@@ -4,6 +4,7 @@
 import ast
 import math
 
+from core.movers import KINDS as MOVER_KINDS
 from core.reader_code import explain
 from core.world_model import WorldModel
 
@@ -28,6 +29,43 @@ def with_obstacles(source, obstacles):
         return _set(source, "obstacles", "[]") if _find(source, "obstacles") else source
     rows = "".join("    (" + ", ".join(f"{value:g}" for value in row) + "),\n" for row in obstacles)
     return _set(source, "obstacles", f"[\n{rows}]")
+
+
+# the keys of a moving obstacle, in the order they are written; those at their usual value are left out
+MOVER_KEYS = ("kind", "route", "speed", "length", "width", "start_s", "trigger_m", "loop")
+
+
+def with_moving_obstacles(source, movers):
+    """movers: dicts with a kind and a route of (x, y, speed) points, as config.read_world makes them.
+    A point's speed is written only where it differs from the mover's own speed."""
+    if not movers:
+        return _set(source, "moving_obstacles", "[]") if _find(source, "moving_obstacles") else source
+    rows = "".join(f"    {_mover_text(mover)},\n" for mover in movers)
+    return _set(source, "moving_obstacles", f"[\n{rows}]")
+
+
+def _mover_text(mover):
+    length, width, speed = MOVER_KINDS[mover["kind"]]
+    usual = {"speed": speed, "length": length, "width": width, "start_s": 0, "trigger_m": None, "loop": False}
+    own = mover.get("speed", speed)
+    parts = []
+    for key in MOVER_KEYS:
+        value = mover.get(key, usual.get(key))
+        if key == "kind":
+            text = f'"{value}"'
+        elif key == "route":
+            points = [[round(float(v), 2) for v in point] for point in value]
+            text = "[" + ", ".join(
+                "(" + ", ".join(f"{v:g}" for v in (p[:2] if len(p) < 3 or p[2] == own else p[:3])) + ")" for p in points
+            ) + "]"
+        elif value == usual[key]:
+            continue
+        elif isinstance(value, bool):
+            text = str(value)
+        else:
+            text = f"{float(value):g}"
+        parts.append(f'"{key}": {text}')
+    return "{" + ", ".join(parts) + "}"
 
 
 def with_terrain(source, kind):

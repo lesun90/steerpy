@@ -11,6 +11,7 @@ export const PYTHON_FILES = [
   'core/config.py',
   'core/draw_lines.py',
   'core/geometry.py',
+  'core/movers.py',
   'core/reader_code.py',
   'core/sensors.py',
   'core/simulation.py',

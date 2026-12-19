@@ -90,7 +90,7 @@ class Requests(unittest.TestCase):
     def test_track_of_a_file_is_what_the_world_becomes(self):
         rows = [[30, 2, 2.5, 1.25, -136.2], [10, 0, 2, 1, 0]]
         source = self.ask("edit_world", source="waypoints = [(0, 0), (40, 0), (40, 40)]\n", obstacles=rows)["source"]
-        self.assertEqual(self.ask("track", source=source), {"waypoints": [[0, 0], [40, 0], [40, 40]], "obstacles": rows})
+        self.assertEqual(self.ask("track", source=source), {"waypoints": [[0, 0], [40, 0], [40, 40]], "obstacles": rows, "moving_obstacles": []})
         world = self.ask("restart", files={"world_config.py": source})["world"]
         self.assertEqual([list(obstacle.values()) for obstacle in world["obstacles"]], rows)
 

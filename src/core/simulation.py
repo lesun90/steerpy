@@ -10,7 +10,8 @@ from . import collision
 from .car import Car
 from .config import LIMITS, read_car_limits, read_world
 from .draw_lines import normalize_line
-from .geometry import Road
+from .geometry import Road, rectangle
+from .movers import Mover
 from .reader_code import ReaderError, entry_point, explain, run_file
 from .sensors import ScannedSensors
 from .suspension import GRAVITY, Suspension, front_wheel_angles
@@ -134,6 +135,8 @@ class Simulation:
 
         world.set_runtime(self.frame + 1, DT)
         world.road_data["path"] = self._path_from_car()
+        world.moving_obstacles = [mover.seen() for mover in self.movers]
+        self.road.moving = [mover.box for mover in self.movers]
         car.dt = DT
         car.accel_force = self.accel_force
         car.friction = self.friction
@@ -160,6 +163,7 @@ class Simulation:
         # commands the reader set after stepping are clamped like the model clamps them
         car.apply_control(car.accel_cmd, car.steer_cmd)
         self.frame += 1
+        self._move_movers()
         self._stop_at_obstacles(before)
         self._move_over_ground(before)
 
@@ -208,6 +212,7 @@ class Simulation:
             "wheel_spin": springs.wheel_spin,
             "lines": self.lines,
             "panels": self.panels,
+            "movers": [mover.drawn() for mover in self.movers],
         }
 
     # ---- internals
@@ -270,6 +275,9 @@ class Simulation:
         self.road = Road(path, config.road_width, config.loop, self.world_model.obstacles)
         self.terrain = Terrain(self.road, config.terrain)
         self.obstacle_type = config.obstacle_type
+        self.movers = [Mover(spec) for spec in config.moving_obstacles]
+        self.world_model.moving_obstacles = [mover.seen() for mover in self.movers]
+        self.road.moving = [mover.box for mover in self.movers]
 
     def _place_car(self, config):
         car = self.car = Car()
@@ -324,8 +332,15 @@ class Simulation:
         on_road = self.off_path + reach < self.terrain.flat_half_width
         self.suspension.read_ground(car, lambda x, y: self.terrain.height(x, y, on_road))
 
+    def _move_movers(self):
+        car = self.car
+        box = rectangle(car.x, car.y, car.angle, car.length, car.width)
+        for mover in self.movers:
+            mover.step(self.time, DT, box)
+
     def _stop_at_obstacles(self, before):
-        impact = collision.resolve(self.car, (before["x"], before["y"]), self.road.rectangles, DT)
+        rectangles = self.road.rectangles + [mover.box for mover in self.movers]
+        impact = collision.resolve(self.car, (before["x"], before["y"]), rectangles, DT)
         if impact is None:
             return
         last, self.last_contact = self.last_contact, self.time

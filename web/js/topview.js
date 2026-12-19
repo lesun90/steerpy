@@ -1,6 +1,7 @@
 // Draws the world from above. Reads the player, changes nothing. Works without 3D.
 import { fitCanvas } from './dom.js';
 import { drawLook } from './obstacle-looks.js';
+import { drawMoverLook } from './mover-looks.js';
 import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
 
 const RADIANS = Math.PI / 180;
@@ -11,9 +12,10 @@ const THIN_LINE = 0.1;             // meters: without dark edges, so that many l
 
 /**
  * camera: {x, y, scale}, the point in the middle in meters and the pixels per meter.
- * edit: the track while it is being edited, to show instead of the world's: { path, obstacles, picked },
- * obstacles as [x, y, length, width, heading_deg] and picked the index of the chosen one. Then there is
- * no car, but the line it drove stays as a faint one, to fit the path to.
+ * edit: the track while it is being edited, to show instead of the world's: { path, obstacles, picked,
+ * movers, moverPicked }, obstacles as [x, y, length, width, heading_deg], movers as world_config.py has
+ * them, and picked and moverPicked the index of the chosen one. Then there is no car, but the line it
+ * drove stays as a faint one, to fit the path to; each moving obstacle stands at the start of its route.
  */
 export function drawTopView(canvas, player, camera, edit = null) {
   const area = fitCanvas(canvas);
@@ -34,6 +36,10 @@ export function drawTopView(canvas, player, camera, edit = null) {
   drawGrid(ctx, camera, width * pixel, height * pixel);
   drawRoad(ctx, path ?? world.path, world, pixel);
   obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, world.obstacle_type, pixel, i === edit?.picked));
+  if (edit) edit.movers.forEach((mover, i) => drawRoute(ctx, mover, i, pixel, i === edit.moverPicked));
+  else if (state) state.movers.forEach(([x, y, heading, speed, walked], i) => {
+    drawMover(ctx, world.moving_obstacles[i], i, { x, y, heading, speed, walked }, pixel);
+  });
   stroke(ctx, path ? trail : trailBefore, FAINT, 2 * pixel);
   if (!path && state) {
     if (lidarOn && state.lidar) drawLidar(ctx, state, settings.lidar_range, pixel);
@@ -119,6 +125,26 @@ function drawObstacle(ctx, { x, y, length, width, heading_deg }, type, pixel, pi
     if (picked) stroke(ctx, edge, '#f07a3a', 5 * pixel, true);
     stroke(ctx, edge, INK, 1.5 * pixel, true);
   });
+}
+
+function drawMover(ctx, mover, n, { x, y, heading, speed, walked }, pixel, picked = false) {
+  inPlace(ctx, x, y, heading, () => {
+    if (picked) {
+      const { length: l, width: w } = mover;
+      stroke(ctx, [[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]], '#f07a3a', 5 * pixel, true);
+    }
+    drawMoverLook(ctx, mover, n, walked, speed, pixel);
+  });
+}
+
+/** In the editor: its route as a dashed line, with the mover at its start, facing the next point. */
+function drawRoute(ctx, mover, n, pixel, picked) {
+  const { route, loop } = mover;
+  ctx.setLineDash([5 * pixel, 4 * pixel]);
+  stroke(ctx, route, picked ? '#f07a3a' : '#3d6e9e', 2 * pixel, loop);
+  ctx.setLineDash([]);
+  const [[x0, y0], [x1, y1]] = route;
+  drawMover(ctx, mover, n, { x: x0, y: y0, heading: Math.atan2(y1 - y0, x1 - x0) / RADIANS, speed: 0, walked: 0 }, pixel, picked);
 }
 
 const STEADY = [42 / 255, 43 / 255, 41 / 255];      // INK

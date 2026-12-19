@@ -1,5 +1,5 @@
 # SteerPy author, 2026.
-"""Keeps the car out of obstacles. Obstacles never move; the car stops, slides along or turns away."""
+"""Keeps the car out of obstacles. An obstacle never pushes the car: the car stops, slides along or turns away."""
 
 import math
 
@@ -51,6 +51,11 @@ def resolve(car, before, obstacles, dt):
         speed = vx * math.cos(heading) + vy * math.sin(heading)
         car.speed = max(car.min_speed, min(car.max_speed, speed))
     return impact
+
+
+def touching(a, b):
+    """Whether two rectangles, as geometry.rectangle() makes them, overlap."""
+    return _contact(a, b) is not None
 
 
 def _contact(car, obstacle):

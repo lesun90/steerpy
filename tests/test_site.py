@@ -55,7 +55,7 @@ class SiteTest(unittest.TestCase):
                 needed.add(name)
                 todo += re.findall(r"^(?:import|export|\}) .*?from '\./(.+?)'", SCRIPTS[name], re.M)
         self.assertEqual([name for name in needed if "from 'three" in SCRIPTS[name]], [])
-        self.assertEqual(set(SCRIPTS) - needed - {"sim-worker.js"}, {"scene3d.js", "landscape3d.js", "obstacles3d.js", "car3d.js", "ground.js"})
+        self.assertEqual(set(SCRIPTS) - needed - {"sim-worker.js"}, {"scene3d.js", "landscape3d.js", "obstacles3d.js", "movers3d.js", "car3d.js", "ground.js"})
 
 
 if __name__ == "__main__":

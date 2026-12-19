@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HAZE, makeLandscape, makeSky } from './landscape3d.js';
 import { makeCar } from './car3d.js';
+import { makeMovers } from './movers3d.js';
 import { Ground } from './ground.js';
 import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
 
@@ -88,8 +89,9 @@ export class Scene3D {
 
   setWorld(world, data) {
     if (this.landscape) {
-      this.scene.remove(this.landscape.group);
+      this.scene.remove(this.landscape.group, this.movers.group);
       this.landscape.dispose();
+      this.movers.dispose();
     }
     this.ground = new Ground(data);
     this.world = world;
@@ -97,7 +99,8 @@ export class Scene3D {
       textureSize: this.maxTexture,
       anisotropy: Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
     });
-    this.scene.add(this.landscape.group);
+    this.movers = makeMovers(world, this.ground);
+    this.scene.add(this.landscape.group, this.movers.group);
     this.heading = null;
     this.size = null;
     this.trailEnd = null;
@@ -114,6 +117,7 @@ export class Scene3D {
       this.landscape.lineMaterial.resolution.set(width, height);
     }
     this.car.update(state, limits);
+    this.movers.update(state.movers);
     this._placeCamera(state, frame, width, height);
     this._placePlannedStrip(state);
     this._placeTracks(trail);

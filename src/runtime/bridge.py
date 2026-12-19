@@ -5,6 +5,7 @@ import json
 import time
 
 from core.config import read_world
+from core.movers import KINDS as MOVER_KINDS
 from core.reader_code import ReaderError, run_file
 from core.simulation import Simulation
 from runtime import world_file
@@ -74,19 +75,25 @@ class Bridge:
         source, summary = random_world_source(settings)
         return {"source": source, "summary": summary}
 
-    def on_edit_world(self, source, waypoints=None, terrain=None, obstacles=None):
+    def on_edit_world(self, source, waypoints=None, terrain=None, obstacles=None, moving_obstacles=None):
         """Change only these values in the text of a world file."""
         if waypoints is not None:
             source = world_file.with_path(source, waypoints, self.sim.road.closed)
         if obstacles is not None:
             source = world_file.with_obstacles(source, obstacles)
+        if moving_obstacles is not None:
+            source = world_file.with_moving_obstacles(source, moving_obstacles)
         if terrain is not None:
             source = world_file.with_terrain(source, terrain)
         return {"source": source}
 
     def on_track(self, source):
         config = read_world(run_file("world_config.py", source), source)
-        return {"waypoints": config.waypoints, "obstacles": [list(o.values()) for o in config.obstacles]}
+        return {
+            "waypoints": config.waypoints,
+            "obstacles": [list(o.values()) for o in config.obstacles],
+            "moving_obstacles": config.moving_obstacles,
+        }
 
     def on_preview_path(self, waypoints):
         """The path through these waypoints, and whether the car can steer along it."""
@@ -162,6 +169,8 @@ class Bridge:
             "closed": road.closed,
             "obstacles": road.obstacles,
             "obstacle_type": self.sim.obstacle_type,
+            "moving_obstacles": [mover.spec for mover in self.sim.movers],
+            "mover_kinds": {kind: dict(zip(("length", "width", "speed"), values)) for kind, values in MOVER_KINDS.items()},
             "terrain": self.sim.terrain.kind,
         }
 

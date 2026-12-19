@@ -14,7 +14,7 @@ def rectangle(x, y, heading_deg, length, width):
 
 
 class Road:
-    """A driveable strip of constant width around a path, with rectangular obstacles on it."""
+    """A driveable strip of constant width around a path, with rectangular obstacles on it, some of them moving."""
 
     def __init__(self, path, width, closed, obstacles=()):
         self.path = [(float(x), float(y)) for x, y in path]
@@ -25,6 +25,7 @@ class Road:
         self.rectangles = [
             rectangle(o["x"], o["y"], o["heading_deg"], o["length"], o["width"]) for o in self.obstacles
         ]
+        self.moving = []          # the moving obstacles where they are now, set by the simulation
 
     def _build_segments(self):
         ends = self.path[1:] + self.path[:1] if self.closed else self.path[1:]
@@ -68,12 +69,13 @@ class Road:
             if abs(rx) <= reach + length and abs(ry) <= reach + length:
                 near.append((rx, ry, ux, uy, length))
 
+        boxes = self.rectangles + self.moving
         hits = []
         for i in range(beams):
             angle = math.radians(heading_deg + 360.0 * i / beams)
             dx, dy = math.cos(angle), math.sin(angle)
             distance = self._road_exit(near, radius, dx, dy, max_range)
-            for box in self.rectangles:
+            for box in boxes:
                 distance = min(distance, _enter_rectangle(x, y, dx, dy, box))
             hits.append(max(MIN_HIT_M, distance) if distance < max_range else -1.0)
         return hits

@@ -12,6 +12,9 @@ class WorldModel:
       bool loop/open flag from world config
     obstacles:
       list of dicts: x, y, length, width, heading_deg
+    moving_obstacles:
+      list of dicts: kind ("car" or "pedestrian"), x, y, length, width, heading_deg, speed.
+      Where each one is now; not where it will go.
 
     Methods:
       set_runtime(...), set_road_data(...), set_obstacles(...), set_scenario(...), snapshot()
@@ -28,6 +31,7 @@ class WorldModel:
             "path": [],
         }
         self.obstacles = []
+        self.moving_obstacles = []
         self.scenario = {
             "road_data": self.road_data,
             "loop": self.loop,
@@ -180,5 +184,6 @@ class WorldModel:
                 "road_data": dict(self.road_data),
                 "loop": self.loop,
                 "obstacles": [dict(o) for o in self.obstacles],
+                "moving_obstacles": [dict(o) for o in self.moving_obstacles],
             },
         }

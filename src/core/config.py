@@ -5,6 +5,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from .movers import KINDS as MOVER_KINDS
 from .reader_code import ReaderError
 from .terrain import KINDS, SMOOTH
 
@@ -52,6 +53,7 @@ class WorldConfig:
     terrain: str = SMOOTH
     obstacles: list = field(default_factory=list)
     obstacle_type: str = DEFAULT_OBSTACLE_TYPE
+    moving_obstacles: list = field(default_factory=list)
     start: dict = field(default_factory=dict)
 
 
@@ -117,6 +119,7 @@ def read_world(names, source, current=None):
         terrain=terrain,
         obstacles=_read_obstacles(names.get("obstacles"), fail),
         obstacle_type=obstacle_type,
+        moving_obstacles=_read_movers(names.get("moving_obstacles"), lambda message: fail("moving_obstacles", message)),
         start=_read_start(names.get("car_init"), fail),
     )
 
@@ -134,6 +137,57 @@ def _read_obstacles(raw, fail):
     except (TypeError, ValueError):
         fail("obstacles", "each obstacle must be (x, y, length, width, heading_deg)")
     return obstacles
+
+
+def _read_movers(raw, fail):
+    """moving_obstacles: a list of dicts, each with a kind and a route, as the README says."""
+    movers = []
+    if not isinstance(raw, (list, tuple)) and raw is not None:
+        fail("moving_obstacles must be a list of dicts")
+    for n, item in enumerate(raw or [], 1):
+        if not isinstance(item, dict):
+            fail(f"moving obstacle {n} must be a dict, such as {{\"kind\": \"car\", \"route\": [(0, 0), (50, 0)]}}")
+        kind = item.get("kind")
+        if kind not in MOVER_KINDS:
+            choices = ", ".join(f'"{name}"' for name in MOVER_KINDS)
+            fail(f"moving obstacle {n}: kind must be one of {choices}, not {kind!r}")
+        length, width, speed = MOVER_KINDS[kind]
+
+        def number(name, default, low=0.0, n=n):
+            value = item.get(name, default)
+            if value is None:
+                return None
+            number = _finite(value)
+            if number is None or number < low:
+                fail(f"moving obstacle {n}: {name} must be a number of at least {low:g}")
+            return number
+
+        speed = number("speed", speed)
+        route = []
+        try:
+            for point in item.get("route") or []:
+                values = [_finite(v) for v in list(point)[:3]]
+                if len(values) < 2 or None in values:
+                    raise ValueError
+                route.append((values[0], values[1], values[2] if len(values) > 2 else speed))
+        except (TypeError, ValueError):
+            fail(f"moving obstacle {n}: route must be a list of (x, y) or (x, y, speed) points")
+        loop = bool(item.get("loop", False))
+        if len({point[:2] for point in route}) < (3 if loop else 2):
+            fail(f"moving obstacle {n}: route needs at least {3 if loop else 2} different points")
+        if any(point[2] < 0 for point in route):
+            fail(f"moving obstacle {n}: a speed in route must not be below 0")
+        movers.append({
+            "kind": kind,
+            "route": route,
+            "speed": speed,
+            "length": max(0.2, number("length", length)),
+            "width": max(0.2, number("width", width)),
+            "start_s": number("start_s", 0.0),
+            "trigger_m": number("trigger_m", None),
+            "loop": loop,
+        })
+    return movers
 
 
 def _read_start(raw, fail):

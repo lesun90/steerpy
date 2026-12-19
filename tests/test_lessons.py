@@ -158,7 +158,7 @@ class LessonTest(unittest.TestCase):
         self.assertLess(sim.car.y, 30, "past the top straight and round the bend")
 
     def test_part_4a_suggestions_do_what_they_say(self):
-        short, late, one = (suggestion("part-4a", number) for number in range(3))
+        short, late, enough, one = (suggestion("part-4a", number) for number in range(4))
         drive(short, 20)
         self.assertIsNotNone(short.last_contact)
         self.assertGreater(short.car.x, 10, "stuck in the dead end")
@@ -166,6 +166,8 @@ class LessonTest(unittest.TestCase):
         drive(late, 20)
         self.assertLess(late.last_contact, 8, "clips the divider's nose")
         self.assertLess(late.car.y, 30, "and still gets round")
+        drive(enough, 20)
+        self.assertIsNone(enough.last_contact, "40 m is just far enough")
         drive(one, 20)
         self.assertIsNotNone(one.last_contact)
         self.assertGreater(one.car.x, 30, "stopped at the divider")

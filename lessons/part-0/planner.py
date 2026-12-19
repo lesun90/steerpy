@@ -29,6 +29,9 @@
 #   world_model.loop is True for loop tracks
 #   world_model.obstacles list of:
 #       {x, y, length, width, heading_deg}
+#   world_model.moving_obstacles list of:
+#       {kind, x, y, length, width, heading_deg, speed}
+#       where each one is now; kind is "car" or "pedestrian"
 #
 # Helpers:
 #   car.log(msg), print(msg), drawLine(line, width, color)

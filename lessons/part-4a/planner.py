@@ -4,6 +4,8 @@ import math
 
 TARGET_SPEED = 5.0  # meters per second
 
+# ---- the path planner's knobs ----
+
 # how far ahead the planner looks,
 # in meters along the road
 PATH_PLANNING_HORIZON = 50
@@ -46,6 +48,9 @@ WEIGHT_CONSISTENCY = 0.5
 # squared)
 WEIGHT_LATERAL_CHANGE = 10
 
+# ---- what the planner remembers
+# from run to run ----
+
 # the whole road's middle, as a smooth
 # curve: built on the first run, from
 # the road's waypoints, and again only
@@ -58,6 +63,76 @@ whole_road = []
 # l, dl and ddl, taken from the road's
 # middle, do not change
 last_plan = []
+
+
+# ======================================
+# THE PLANNER: the steps
+# ======================================
+
+def planner(car, world_model):
+    # The road ahead (0), then two
+    # steps: where to drive (1), and
+    # how fast: TARGET_SPEED all the
+    # way (2). Each is a function below,
+    # in this order
+
+    # 0. the road ahead: the reference
+    # line, the road's middle from the
+    # car on
+    reference_line = build_reference_line(car, world_model)
+
+    # 1. where to drive: the path
+    # profile, from the SL lattice.
+    # Points (x, y, theta, kappa, s)
+    path_profile = path_planner(car, world_model, reference_line)
+
+    # 2. the trajectory: the path, at
+    # TARGET_SPEED. Points (x, y, speed,
+    # theta, kappa, s, t)
+    trajectory = at_target_speed(path_profile)
+    return trajectory
+
+
+# ======================================
+# 0. THE REFERENCE LINE: the road
+#    ahead, and SL on it
+# ======================================
+
+def build_reference_line(car, world_model):
+    # the reference line: the middle of
+    # the road, from its point nearest
+    # to the car, for the horizon and
+    # 10 m more (the car's box and the
+    # obstacles past the last layer
+    # need road under them), with s
+    # counted from there. Each point is
+    # (x, y, theta, kappa, s)
+    global waypoints, whole_road
+    road = world_model.road_data
+    if road["waypoints"] != waypoints:
+        waypoints = road["waypoints"]
+        whole_road = smooth_curve(waypoints, world_model.loop,
+                                  road["sample_distance"])
+
+    nearest = min(range(len(whole_road)), key=lambda i: math.dist(
+        whole_road[i][:2], (car.x, car.y)))
+    result = []
+    s = 0.0
+    for k in range(len(whole_road)):
+        i = nearest + k
+        # on a loop, on past the last
+        # point to the first
+        if world_model.loop:
+            i = i % len(whole_road)
+        elif i >= len(whole_road):
+            break
+        x, y, theta, kappa, _ = whole_road[i]
+        if result:
+            s += math.dist(result[-1][:2], (x, y))
+        if s > PATH_PLANNING_HORIZON + 10:
+            break
+        result.append((x, y, theta, kappa, s))
+    return result
 
 
 def catmull_rom(p0, p1, p2, p3, t):
@@ -124,43 +199,6 @@ def smooth_curve(points, loop, gap):
     return result
 
 
-def build_reference_line(car, world_model):
-    # the reference line: the middle of
-    # the road, from its point nearest
-    # to the car, for the horizon and
-    # 10 m more (the car's box and the
-    # obstacles past the last layer
-    # need road under them), with s
-    # counted from there. Each point is
-    # (x, y, theta, kappa, s)
-    global waypoints, whole_road
-    road = world_model.road_data
-    if road["waypoints"] != waypoints:
-        waypoints = road["waypoints"]
-        whole_road = smooth_curve(waypoints, world_model.loop,
-                                  road["sample_distance"])
-
-    nearest = min(range(len(whole_road)), key=lambda i: math.dist(
-        whole_road[i][:2], (car.x, car.y)))
-    result = []
-    s = 0.0
-    for k in range(len(whole_road)):
-        i = nearest + k
-        # on a loop, on past the last
-        # point to the first
-        if world_model.loop:
-            i = i % len(whole_road)
-        elif i >= len(whole_road):
-            break
-        x, y, theta, kappa, _ = whole_road[i]
-        if result:
-            s += math.dist(result[-1][:2], (x, y))
-        if s > PATH_PLANNING_HORIZON + 10:
-            break
-        result.append((x, y, theta, kappa, s))
-    return result
-
-
 def to_sl(reference_line, x, y):
     # s: how far along the reference
     # line; l: how far left of it. From
@@ -184,6 +222,96 @@ def point_at(reference_line, s):
     i = bisect.bisect_left(reference_line, s, key=lambda p: p[4])
     return min(reference_line[max(0, i - 1):i + 1],
                key=lambda p: abs(p[4] - s))
+
+
+def to_xy(point, l, dl, ddl):
+    # a point of the reference line, moved l
+    # to the left: x, y, and the heading
+    # and curve of a path with this dl
+    # and ddl there
+    x, y, theta, kappa, _ = point
+    q = 1 - kappa * l
+    delta = math.atan2(dl, q)
+    cos_d = math.cos(delta)
+    path_kappa = ((ddl + kappa * dl * dl / q) * cos_d * cos_d / q
+                  + kappa) * cos_d / q
+    return (x - l * math.sin(theta), y + l * math.cos(theta),
+            theta + delta, path_kappa)
+
+
+# ======================================
+# 1. THE PATH PLANNER: where to
+#    drive (the SL lattice)
+# ======================================
+
+def path_planner(car, world_model, reference_line):
+    # where to drive. Returns the path
+    # profile: points (x, y, theta,
+    # kappa, s), s from the car along
+    # the path
+    global last_plan
+    road_width = world_model.road_data["width"]
+
+    # 1. the obstacles and the last
+    # plan, in SL
+    boxes = obstacle_boxes(world_model, reference_line)
+    last_sl = last_plan_in_sl(reference_line)
+
+    # 2. where the path starts: the car,
+    # or the last plan where the car is
+    start = start_state(car, reference_line, last_sl)
+    last_sl = [p[:2] for p in last_sl if p[0] >= start[0]]
+
+    # 3. the lattice: sample its nodes,
+    # then find the cheapest way through
+    layers = sample_nodes(start[0], road_width, car)
+    path, scored = lattice(start, layers, boxes, car, last_sl)
+
+    # 4. the path, in x and y
+    path_profile, last_plan = path_points(reference_line, start[0], path,
+                                          layers[-1][0][0])
+
+    # 5. draw it: TOP VIEW and SL
+    draw_reference_line(reference_line)
+    draw_path_lattice(reference_line, scored, layers, path, boxes,
+                      road_width)
+    return path_profile
+
+
+def last_plan_in_sl(reference_line):
+    # the last plan, in this run's SL:
+    # points (s, l, dl, ddl)
+    result = []
+    for x, y, l, dl, ddl in last_plan:
+        s, _ = to_sl(reference_line, x, y)
+        result.append((s, l, dl, ddl))
+    return result
+
+
+def start_state(car, reference_line, last_sl):
+    # where the path starts, as (s, l,
+    # dl, ddl): from the last plan at
+    # the car's s, if the car is within
+    # REPLAN_THRESHOLD of it, so the new
+    # plan goes on from the old one and
+    # the car's aim does not jump; else
+    # from the car itself
+    s0, l0 = to_sl(reference_line, car.x, car.y)
+    point = point_at(reference_line, s0)
+    # how fast l changes per meter: from
+    # the car's heading against the road's
+    heading = math.radians(car.angle) - point[2]
+    heading = (heading + math.pi) % (2 * math.pi) - math.pi
+    dl0 = math.tan(heading) * (1 - point[3] * l0)
+    ddl0 = 0.0
+    for a, b in zip(last_sl, last_sl[1:]):
+        if a[0] <= s0 <= b[0] and a[0] < b[0]:
+            f = (s0 - a[0]) / (b[0] - a[0])
+            l, dl, ddl = (a[k] + (b[k] - a[k]) * f for k in (1, 2, 3))
+            if abs(l - l0) < REPLAN_THRESHOLD:
+                l0, dl0, ddl0 = l, dl, ddl
+            break
+    return s0, l0, dl0, ddl0
 
 
 def obstacle_boxes(world_model, reference_line):
@@ -364,20 +492,47 @@ def path_at(path, s):
     return join_at(path[-1], path[-1][1])
 
 
-def to_xy(point, l, dl, ddl):
-    # a point of the reference line, moved l
-    # to the left: x, y, and the heading
-    # and curve of a path with this dl
-    # and ddl there
-    x, y, theta, kappa, _ = point
-    q = 1 - kappa * l
-    delta = math.atan2(dl, q)
-    cos_d = math.cos(delta)
-    path_kappa = ((ddl + kappa * dl * dl / q) * cos_d * cos_d / q
-                  + kappa) * cos_d / q
-    return (x - l * math.sin(theta), y + l * math.cos(theta),
-            theta + delta, path_kappa)
+def path_points(reference_line, s0, path, end_s):
+    # the chosen path in x and y: the
+    # reference line's spot at the car,
+    # then its points ahead, moved onto
+    # the path. Returns the path profile,
+    # points (x, y, theta, kappa, s)
+    # with s from the car along the path;
+    # and the same points as (x, y, l,
+    # dl, ddl), for the next run
+    x, y, theta, kappa, s = point_at(reference_line, s0)
+    here = (x + (s0 - s) * math.cos(theta),
+            y + (s0 - s) * math.sin(theta), theta, kappa, s0)
+    path_profile = []
+    plan = []
+    s = 0.0
+    for p in [here] + [p for p in reference_line if s0 < p[4] <= end_s]:
+        l, dl, ddl = path_at(path, p[4])
+        x, y, theta, kappa = to_xy(p, l, dl, ddl)
+        plan.append((x, y, l, dl, ddl))
+        if path_profile:
+            s += math.dist(path_profile[-1][:2], (x, y))
+        path_profile.append((x, y, theta, kappa, s))
+    return path_profile, plan
 
+
+# ======================================
+# 2. THE SPEED: TARGET_SPEED all the
+#    way
+# ======================================
+
+def at_target_speed(path_profile):
+    # each point of the path, with
+    # TARGET_SPEED, and when the car gets
+    # there at that speed
+    return [(x, y, TARGET_SPEED, theta, kappa, s, s / TARGET_SPEED)
+            for x, y, theta, kappa, s in path_profile]
+
+
+# ======================================
+# DRAWING: the page's panels
+# ======================================
 
 def join_color(obstacle_cost, strength):
     # purple when a join pays nothing for
@@ -416,7 +571,8 @@ def draw_reference_line(reference_line):
         drawLine([(s, 0), (s + 0.01, 0)], 0.25, green, panel="SL")
 
 
-def draw(reference_line, scored, layers, path, boxes, road_width):
+def draw_path_lattice(reference_line, scored, layers, path, boxes,
+                      road_width):
     # every join the lattice scored, and
     # the nodes; in SL also the road's
     # edges, the obstacles and the path
@@ -444,71 +600,3 @@ def draw(reference_line, scored, layers, path, boxes, road_width):
             s = curve[0] + (curve[1] - curve[0]) * k / 8
             chosen.append((s, join_at(curve, s)[0]))
     drawLine(chosen, 0.25, ink, panel="SL")
-
-
-def planner(car, world_model):
-    global last_plan
-    road = world_model.road_data
-
-    # 1. the reference line
-    reference_line = build_reference_line(car, world_model)
-
-    # 2. where the car, the obstacles
-    # and the last plan are on it, in SL
-    s0, l0 = to_sl(reference_line, car.x, car.y)
-    point = point_at(reference_line, s0)
-    # how fast l changes per meter: from
-    # the car's heading against the road's
-    heading = math.radians(car.angle) - point[2]
-    heading = (heading + math.pi) % (2 * math.pi) - math.pi
-    dl0 = math.tan(heading) * (1 - point[3] * l0)
-    ddl0 = 0.0
-    boxes = obstacle_boxes(world_model, reference_line)
-    # the last plan, in this run's SL
-    last_sl = []
-    for x, y, l, dl, ddl in last_plan:
-        s, _ = to_sl(reference_line, x, y)
-        last_sl.append((s, l, dl, ddl))
-    # start from the last plan at the
-    # car's s, if the car is on it: the
-    # new plan goes on from the old one,
-    # and the car's aim does not jump
-    for a, b in zip(last_sl, last_sl[1:]):
-        if a[0] <= s0 <= b[0] and a[0] < b[0]:
-            f = (s0 - a[0]) / (b[0] - a[0])
-            l, dl, ddl = (a[k] + (b[k] - a[k]) * f for k in (1, 2, 3))
-            if abs(l - l0) < REPLAN_THRESHOLD:
-                l0, dl0, ddl0 = l, dl, ddl
-            break
-    last_sl = [p[:2] for p in last_sl if p[0] >= s0]
-
-    # 3. the lattice: sample its nodes,
-    # then find the cheapest way through
-    layers = sample_nodes(s0, road["width"], car)
-    path, scored = lattice((s0, l0, dl0, ddl0), layers, boxes, car, last_sl)
-    end_s = layers[-1][0][0]
-
-    # 4. the trajectory: the reference
-    # line's spot at the car, then its
-    # points ahead, moved onto the chosen
-    # path. A point is (x, y, speed,
-    # theta, kappa, s, t)
-    x, y, theta, kappa, s = point
-    here = (x + (s0 - s) * math.cos(theta),
-            y + (s0 - s) * math.sin(theta), theta, kappa, s0)
-    trajectory = []
-    plan = []
-    s = 0.0
-    for p in [here] + [p for p in reference_line if s0 < p[4] <= end_s]:
-        l, dl, ddl = path_at(path, p[4])
-        x, y, theta, kappa = to_xy(p, l, dl, ddl)
-        plan.append((x, y, l, dl, ddl))
-        if trajectory:
-            s += math.dist(trajectory[-1][:2], (x, y))
-        trajectory.append((x, y, TARGET_SPEED, theta, kappa, s,
-                           s / TARGET_SPEED))
-
-    draw_reference_line(reference_line)
-    draw(reference_line, scored, layers, path, boxes, road["width"])
-    last_plan = plan
-    return trajectory

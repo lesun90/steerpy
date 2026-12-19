@@ -8,7 +8,7 @@ import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
 
 const RADIANS = Math.PI / 180;
 const FIELD_OF_VIEW = 32;
-const LOOK_AHEAD_M = 3;           // the camera aims this far ahead of the car, at the usual zoom
+const LOOK_AHEAD_M = 2;           // the camera aims this far past the car, at the usual zoom
 const VIEWS = {                    // seen from: degrees around the car, degrees up, meters away
   chase: { around: 144, up: 13, away: 12.5 },
   side: { around: 90, up: 5, away: 10 },
@@ -135,9 +135,10 @@ export class Scene3D {
 
     const around = (this.heading + view.around) * RADIANS, up = view.up * RADIANS;
     const away = view.away * view.zoom * Math.max(1, 1.15 * Math.min(1.5, frame.height / frame.width));
-    // look a little ahead of the car, the way it heads: there is the road it will drive, and what is on it
-    const ahead = LOOK_AHEAD_M * view.zoom, heading = this.heading * RADIANS;
-    target.set(state.x + ahead * Math.cos(heading), state.y + ahead * Math.sin(heading), this.height + 1.25);
+    // aim a little past the car, straight away from the camera: the car stays in the middle from left to
+    // right and sits lower in the picture, with more of the road ahead above it
+    const ahead = LOOK_AHEAD_M * view.zoom;
+    target.set(state.x - ahead * Math.cos(around), state.y - ahead * Math.sin(around), this.height + 1.25);
     eye.position.set(
       target.x + away * Math.cos(up) * Math.cos(around),
       target.y + away * Math.cos(up) * Math.sin(around),

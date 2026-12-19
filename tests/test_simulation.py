@@ -4,18 +4,27 @@ import json
 import math
 import unittest
 
+from core.simulation import default_source
 from tests.helpers import FIXTURES, PART1, STRAIGHT_ROAD, part1, simulate, state
 
 GOLDEN = json.loads((FIXTURES / "golden_part1.json").read_text())
 
 
+def at_rates(planner_hz=10, controller_hz=60):
+    """SteerPy's simulate_one_step.py, with the planner and the controller at these rates."""
+    source = default_source("simulate_one_step.py")
+    source = source.replace("PLANNER_RATE_HZ = 10", f"PLANNER_RATE_HZ = {planner_hz}")
+    return source.replace("CONTROLLER_RATE_HZ = 60", f"CONTROLLER_RATE_HZ = {controller_hz}")
+
+
 class MatchesTheOriginalSimulator(unittest.TestCase):
-    """golden_part1.json was recorded with the code as it was before the refactor."""
+    """golden_part1.json was recorded with the code as it was before the refactor,
+    when the planner ran on every frame."""
 
     def test_every_car_model(self):
         for model, rows in GOLDEN.items():
             with self.subTest(model):
-                sim = simulate(PART1, model=model)
+                sim = simulate({**PART1, "simulate_one_step.py": at_rates(planner_hz=60)}, model=model)
                 for second, expected in enumerate(rows, 1):
                     sim.run(60)
                     car = sim.car
@@ -47,6 +56,35 @@ class Part1(unittest.TestCase):
         laps, farthest = self.drive(sim)
         self.assertGreater(laps, 1.0)
         self.assertLess(farthest, 4.0)
+
+
+class Rates(unittest.TestCase):
+    COUNTING_PLANNER = "def planner(car, world):\n    car.plans = getattr(car, 'plans', 0) + 1\n    return [(0, 0), (1, 0)]\n"
+    COUNTING_CONTROLLER = "def controller(car, line):\n    car.controls = getattr(car, 'controls', 0) + 1\n    return [1.0, 0.3]\n"
+
+    def drive(self, planner_hz, controller_hz, frames=60):
+        sim = simulate({
+            "world_config.py": STRAIGHT_ROAD,
+            "planner.py": self.COUNTING_PLANNER,
+            "controller.py": self.COUNTING_CONTROLLER,
+            "simulate_one_step.py": at_rates(planner_hz, controller_hz),
+        })
+        sim.run(frames)
+        return sim
+
+    def test_each_runs_at_its_own_rate(self):
+        sim = self.drive(planner_hz=10, controller_hz=20)
+        self.assertEqual((sim.car.plans, sim.car.controls), (10, 20))
+
+    def test_the_car_keeps_the_last_commands_between_controller_runs(self):
+        self.assertEqual(state(self.drive(10, 20)), state(self.drive(10, 60)))
+
+    def test_what_the_planner_draws_stays_until_its_next_run(self):
+        planner = "def planner(car, world):\n    drawLine([(0, 0), (1, 1)], color='red')\n    return []\n"
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "planner.py": planner, "simulate_one_step.py": at_rates(10)})
+        for _ in range(6):
+            sim.step()
+            self.assertEqual([line["color"] for line in sim.lines], ["red"])
 
 
 class OffPath(unittest.TestCase):

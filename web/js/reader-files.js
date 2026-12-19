@@ -4,7 +4,7 @@ export const READER_FILES = [
   { name: 'controller.py', source: 'modules/controller/controller.py' },
   { name: 'planner.py', source: 'modules/planner/planner.py' },
   { name: 'world_config.py', source: 'sample_config/world_config.py' },
-  { name: 'simulate_one_step.py', source: 'simulation_apis/simulate_one_step.py', note: 'Runs the planner, then the controller' },
+  { name: 'simulate_one_step.py', source: 'simulation_apis/simulate_one_step.py', note: 'Runs the planner and the controller, each at its own rate' },
   { name: 'car_models.py', note: 'How the car moves' },
   { name: 'car_config.py', source: 'sample_config/car_config.py', note: 'Size, speed and steering limits' },
 ];

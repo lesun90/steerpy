@@ -89,7 +89,7 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 - `planner.py`: path/trajectory generation.
 - `controller.py`: steering/acceleration command from trajectory.
 - `world_config.py`: road, obstacles, terrain, and optional car initial state.
-- `simulate_one_step.py`: main per-step entry point (`simulate_one_step(car, world_model)`).
+- `simulate_one_step.py`: main per-step entry point (`simulate_one_step(car, world_model)`). It runs the planner `PLANNER_RATE_HZ` times a second (10) and the controller `CONTROLLER_RATE_HZ` times a second (60); between runs, the controller follows the last plan and the car keeps the last commands.
 - `car_config.py`: shared vehicle limits and dimensions.
 - The physics model (`src/car_models/*.py`): vehicle dynamics (`step(state, dt)`). Choose one of five in `Settings`.
 

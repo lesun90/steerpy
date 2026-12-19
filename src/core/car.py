@@ -35,6 +35,8 @@ class Car:
     Debug draw helpers:
         drawLine(line, width=0.08, color='rgba(...)')
             line: [(x1,y1),(x2,y2),...] or [x1,y1,x2,y2] in meters
+            panel="SL", axes=("s", "l"): draw in a plot of its own instead,
+            with the points as (across, up)
 
     Composed objects:
         sensors  -- Sensors instance (same object as the runtime `sensors` argument)
@@ -180,6 +182,6 @@ class Car:
         if self._on_log:
             self._on_log(str(msg))
 
-    def drawLine(self, line, width=0.08, color="rgba(125,249,255,.9)"):
+    def drawLine(self, line, width=0.08, color="rgba(125,249,255,.9)", panel=None, axes=None):
         if self._on_draw_line:
-            self._on_draw_line(line, width, color)
+            self._on_draw_line(line, width, color, panel, axes)

@@ -251,6 +251,13 @@ select, dialog input:not([type=checkbox]) {
 .plot .before { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-weight: 400; letter-spacing: 0; text-transform: none; }
 .plot .before i { border-top: 1.5px solid #8f8b7b; }
 .plot .before[hidden] { display: none; }
+#panels { display: contents; }
+/* in the one column beside the 3D view, a panel takes its room from the plots */
+@media (min-width: 1100px) {
+  .side:has(.panel) .plot canvas { height: clamp(52px, 8vh, 96px); }
+  .side:has(.panel) .panel canvas { height: clamp(92px, 12vh, 124px); }
+}
+.panel h2 .unit { text-transform: none; letter-spacing: 0; }
 
 .switch { display: none; }
 
@@ -292,6 +299,7 @@ dialog .button { margin-top: 6px; }
   .track select { flex: 1; }
   #editPath { flex: none; }
   .top-view { min-height: 0; }
+  .panel { grid-column: 1 / -1; }
   .plot canvas { height: 96px; }
   .plot .before span, .plot h2:has(.before:not([hidden])) .unit { display: none; }
   #bigView { position: fixed; inset: 18px; }
@@ -321,6 +329,7 @@ dialog .button { margin-top: 6px; }
   .track .choice { grid-column: 2 / 4; }
   #editPath { grid-column: auto; }
   .top-view { grid-column: 1 / -1; min-height: 140px; }
+  .panel { grid-column: 1 / -1; }
   #bigView { inset: 12px; }
   .plot canvas { height: 56px; }
   .plot .unit { display: none; }

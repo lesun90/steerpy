@@ -37,6 +37,7 @@
 #
 # Helpers:
 #   car.log(msg), print(msg), drawLine(line, width, color)
+#   drawLine(line, width, color, panel="SL", axes=("s", "l")): in a plot of its own
 
 # how many times a second each one runs; at most 60, one run per frame
 PLANNER_RATE_HZ = 10

@@ -124,6 +124,27 @@ const flows = {
     assert.deepEqual(await reader.steps(90), first, 'a restart repeats the run exactly');
   },
 
+  async panels(reader) {
+    await reader.without3D();
+    await reader.open();
+    const planner = draw => `def planner(car, world_model):\n${draw}    return []\n`;
+    await reader.write({
+      'planner.py': planner("    drawLine([(0, -6), (50, -6)], panel='SL', axes=('s', 'l'))\n    drawLine([(0, 0), (50, 3)], 0.3, 'red', panel='SL')\n"),
+      'controller.py': controller('return [0.3, 0]'),
+    });
+    await reader.click('#run');
+    await reader.until(() => document.querySelector('[data-panel="SL"] canvas')?.clientHeight > 40, 15000);
+    assert.match(await reader.page.$eval('[data-panel="SL"] h2', h2 => h2.textContent), /^SL s across, l up$/);
+    const box = await reader.page.$eval('[data-panel="SL"]', card => card.getBoundingClientRect().width);
+    const plot = await reader.page.$eval('#steerPlot', canvas => canvas.getBoundingClientRect().width);
+    assert(Math.abs(box - plot) < 4, `the panel is as wide as the plots: ${box} and ${plot}`);
+
+    // no lines into it, no panel
+    await reader.write({ 'planner.py': planner('') });
+    await reader.click('#run');
+    await reader.until(() => !document.querySelector('[data-panel]'), 15000);
+  },
+
   async endless(reader) {
     await reader.without3D();
     await reader.open();

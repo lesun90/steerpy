@@ -224,6 +224,40 @@ class WhatReadersSee(unittest.TestCase):
         ])
         self.assertEqual(sim.lines[0]["color"], "red")
 
+    def test_draw_line_in_a_panel(self):
+        draw = "\n".join([
+            "def controller(car, trajectory):",
+            "    drawLine([(0, -6), (50, -6)], panel='SL', axes=('s', 'l'))",
+            "    car.drawLine([(0, 6), (50, 6)], 0.2, 'red', panel='SL')",
+            "    drawLine([(0, 0), (8, 40)], panel='ST', axes=('t', 's'))",
+            "    drawLine([(0, 0), (1, 1)])",
+            "    return [0, 0]",
+        ])
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "controller.py": draw})
+        sim.step()
+        # a panel's lines stay out of the top view, and each panel keeps its axes
+        self.assertEqual([line["points"] for line in sim.lines], [[[0, 0], [1, 1]]])
+        panels = sim.snapshot()["panels"]
+        self.assertEqual(list(panels), ["SL", "ST"])
+        self.assertEqual(panels["SL"]["axes"], ["s", "l"])
+        self.assertEqual([line["color"] for line in panels["SL"]["lines"]][1], "red")
+        self.assertEqual(panels["ST"]["axes"], ["t", "s"])
+        json.dumps(sim.snapshot())
+
+    def test_a_panel_keeps_its_newest_lines(self):
+        draw = "\n".join([
+            "def controller(car, trajectory):",
+            "    for i in range(600):",
+            "        drawLine([(i, 0), (i, 1)], panel='SL')",
+            "    return [0, 0]",
+        ])
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "controller.py": draw})
+        sim.step()
+        lines = sim.panels["SL"]["lines"]
+        self.assertEqual(len(lines), 500)
+        self.assertEqual(lines[-1]["points"][0][0], 599)
+        self.assertEqual(sim.lines, [], "the top view has its own budget")
+
     def test_snapshot_is_plain_data(self):
         sim = part1()
         sim.run(10)

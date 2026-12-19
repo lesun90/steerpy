@@ -170,6 +170,8 @@ Turn on `Show LiDAR in the top view` in `Settings` to see the beams. Your code c
 
 `drawLine(points, width, color)` draws in the top view, until the next step. `points` is a list of `(x, y)`, and `width` is in meters. A line thinner than 0.1 m has no dark edges, so you can draw many of them, such as all the plans that a controller looked at.
 
+`drawLine(points, width, color, panel="SL", axes=("s", "l"))` draws in a plot of its own instead, for points that are not `(x, y)` on the ground: a planner's `(s, l)`, or `(t, s)` for a speed planner. Each point is `(across, up)`, and each axis fits what was drawn. The panel shows under STEERING while code draws into it, with its name as the title; `axes` names its two axes, and the last one given counts. Up to 4 panels, with 500 lines each per step, like the top view.
+
 ## `world_config.py` Format
 
 Example:

@@ -12,6 +12,7 @@ import { Track } from './track.js';
 import { View3D } from './view3d.js';
 import { drawTopView } from './topview.js';
 import { drawPlots, initPlots } from './plots.js';
+import { drawPanels } from './panels.js';
 import { initSettings, showBeams, showSettings } from './settings.js';
 import { initKeyboard } from './keyboard.js';
 import { loadLesson, requestedLesson, showLesson, showMissingLesson } from './lesson.js';
@@ -76,6 +77,7 @@ function draw(now) {
   $('offPath').textContent = `off path ${state.off_path.toFixed(2)} m`;
   $('offPathMax').textContent = `max ${state.off_path_max.toFixed(2)} m`;
   drawPlots(player);
+  drawPanels(state);
   showBeams(player);
 }
 

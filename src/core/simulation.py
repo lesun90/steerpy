@@ -25,7 +25,8 @@ CAR_MODELS = ("kinematic", "bicycle", "ackermann", "drift", "custom")
 
 STATE = ("x", "y", "angle", "speed", "vx", "vy", "steer_angle")
 TILT_TURN_PER_S = 0.5      # how strongly sideways tilt turns the car on bumpy ground
-MAX_LINES = 500            # per step; older lines are dropped
+MAX_LINES = 500            # per step, in the top view and in each panel; older lines are dropped
+MAX_PANELS = 4             # panels beyond these are not drawn
 PARKED_SPEED = 0.05        # below this, a car with no throttle does not roll downhill
 NEW_HIT_AFTER_S = 1.0      # contact after a shorter break is still the same hit
 NEW_HIT_SPEED = 0.3        # slower contact is leaning on the obstacle, and is not logged
@@ -127,6 +128,7 @@ class Simulation:
         car, world = self.car, self.world_model
         before = dict(vars(car))
         lines, self.lines = self.lines, []
+        panels, self.panels = self.panels, {}
         self._sensor_pose = (car.x, car.y, car.angle)
         self.sensors.new_frame()
 
@@ -152,6 +154,7 @@ class Simulation:
             vars(car).clear()
             vars(car).update(before)
             self.lines = lines
+            self.panels = panels
             raise explain(error, self._behavior["files"] | {MODEL_FILE: {}}) from error
 
         # commands the reader set after stepping are clamped like the model clamps them
@@ -204,6 +207,7 @@ class Simulation:
             "wheel_ground": list(springs.ground),
             "wheel_spin": springs.wheel_spin,
             "lines": self.lines,
+            "panels": self.panels,
         }
 
     # ---- internals
@@ -288,6 +292,7 @@ class Simulation:
         self.last_contact = None      # time when the car last touched an obstacle
         self.off_path_max = 0.0       # the largest distance from the path since the start
         self.lines = []
+        self.panels = {}
         self._sensor_pose = (car.x, car.y, car.angle)
         self.suspension = Suspension()
         self._measure_position()
@@ -348,7 +353,9 @@ class Simulation:
     def _scan(self, pose):
         return self.road.scan(*pose, self.lidar_beams, self.lidar_range)
 
-    def _draw_line(self, line, width=0.12, color="rgba(125,249,255,.95)"):
+    def _draw_line(self, line, width=0.12, color="rgba(125,249,255,.95)", panel=None, axes=None):
+        """panel: the name of a plot of its own, for points that are not (x, y) on the ground, such as
+        (s, l) or (t, s). axes: the names of its axes, across and up."""
         points = normalize_line(line)
         if len(points) < 2:
             return
@@ -357,9 +364,20 @@ class Simulation:
         except (TypeError, ValueError):
             width = 0.12
         width = max(0.01, min(3.0, width))
-        self.lines.append({"points": points, "width": width, "color": str(color)})
-        if len(self.lines) > MAX_LINES:
-            del self.lines[0]
+        drawn = {"points": points, "width": width, "color": str(color)}
+        if panel is None:
+            lines = self.lines
+        else:
+            name = str(panel)[:24]
+            if name not in self.panels and len(self.panels) >= MAX_PANELS:
+                return
+            plot = self.panels.setdefault(name, {"axes": None, "lines": []})
+            if axes is not None:
+                plot["axes"] = [str(axis)[:16] for axis in list(axes)[:2]]
+            lines = plot["lines"]
+        lines.append(drawn)
+        if len(lines) > MAX_LINES:
+            del lines[0]
 
     @staticmethod
     def _check_finite(car):

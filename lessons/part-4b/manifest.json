@@ -1,0 +1,10 @@
+{
+  "title": "Part 4b: Speed Planner - When to Go and When to Wait",
+  "model": "kinematic",
+  "expect": "A car drives ahead in the one lane, slowing down and speeding up. The path planner keeps the car in its lane, and the speed planner decides how fast to drive along that path: it follows the car ahead at a gap. The ST panel shows time across and the distance along the path up: the car ahead is the red band, and the black line is the plan.",
+  "try": [
+    {"file": "planner.py", "name": "SPEED_PLANNER", "value": "False", "effect": "the path at TARGET_SPEED, as in Part 4a. Watch the black line in the ST panel, and the car ahead"},
+    {"file": "world_config.py", "name": "SCENE", "value": "\"CROSSING\"", "effect": "a pedestrian crosses the road ahead. Watch the ST panel as the car comes close"},
+    {"file": "planner.py", "name": "TIME_GAP", "value": "0.5", "effect": "watch how close the car follows, in TOP VIEW and in the ST panel"}
+  ]
+}

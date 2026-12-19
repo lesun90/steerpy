@@ -182,70 +182,6 @@ def build_reference_line(car, world_model):
     return result
 
 
-def catmull_rom(p0, p1, p2, p3, t):
-    # one coordinate (x or y) of the
-    # curve from p1 to p2, at t from 0
-    # to 1: where it is, and how fast
-    # that changes (first and second
-    # derivative). It is the curve
-    # SteerPy draws the road with
-    a = 2.0 * p1
-    b = -p0 + p2
-    c = 2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3
-    d = -p0 + 3.0 * p1 - 3.0 * p2 + p3
-    t2 = t * t
-    t3 = t2 * t
-    return (0.5 * (a + b * t + c * t2 + d * t3),
-            0.5 * (b + 2.0 * c * t + 3.0 * d * t2),
-            0.5 * (2.0 * c + 6.0 * d * t))
-
-
-def smooth_curve(points, loop, gap):
-    # a smooth curve through the
-    # reference points (the waypoints,
-    # which can be far apart), with a
-    # point about every `gap` meters.
-    # Each point is (x, y, theta, kappa,
-    # s): where it is, which way the road
-    # goes (radians), how much it turns
-    # per meter (1 / the radius, left is
-    # plus), and how far along it is
-    n = len(points)
-
-    def at(i):
-        if loop:
-            return points[i % n]
-        return points[max(0, min(n - 1, i))]
-
-    result = []
-    s = 0.0
-    spans = n if loop else n - 1
-    for i in range(spans):
-        p0, p1, p2, p3 = at(i - 1), at(i), at(i + 1), at(i + 2)
-        # one piece about every gap
-        # meters, and at least 4
-        pieces = max(4, round(math.dist(p1, p2) / gap))
-        # an open road ends at its last
-        # waypoint
-        if not loop and i == spans - 1:
-            pieces_drawn = pieces + 1
-        else:
-            pieces_drawn = pieces
-        for k in range(pieces_drawn):
-            t = k / pieces
-            x, dx, ddx = catmull_rom(p0[0], p1[0], p2[0], p3[0], t)
-            y, dy, ddy = catmull_rom(p0[1], p1[1], p2[1], p3[1], t)
-            if result:
-                s += math.dist(result[-1][:2], (x, y))
-            theta = math.atan2(dy, dx)
-            size = math.hypot(dx, dy)
-            kappa = 0.0
-            if size > 1e-9:
-                kappa = (dx * ddy - dy * ddx) / size ** 3
-            result.append((x, y, theta, kappa, s))
-    return result
-
-
 def to_sl(reference_line, x, y):
     # s: how far along the reference
     # line; l: how far left of it. From
@@ -259,71 +195,78 @@ def to_sl(reference_line, x, y):
     return s + along, across
 
 
-
-def point_at(reference_line, s):
-    # the point of the reference line
-    # nearest to s. Its points are in
-    # order of s: bisect finds the
-    # first one at or past s, and the
-    # one before it may be nearer
-    i = bisect.bisect_left(reference_line, s, key=lambda p: p[4])
-    return min(reference_line[max(0, i - 1):i + 1],
-               key=lambda p: abs(p[4] - s))
-
-
-def to_xy(point, l, dl, ddl):
-    # a point of the reference line, moved l
-    # to the left: x, y, and the heading
-    # and curve of a path with this dl
-    # and ddl there
-    x, y, theta, kappa, _ = point
-    q = 1 - kappa * l
-    delta = math.atan2(dl, q)
-    cos_d = math.cos(delta)
-    path_kappa = ((ddl + kappa * dl * dl / q) * cos_d * cos_d / q
-                  + kappa) * cos_d / q
-    return (x - l * math.sin(theta), y + l * math.cos(theta),
-            theta + delta, path_kappa)
-
-
 # ======================================
 # 1. THE PATH PLANNER: where to
-#    drive (Part 4a's SL lattice)
+#    drive (the SL lattice)
 # ======================================
 
 def path_planner(car, world_model, reference_line):
-    # where to drive: Part 4a's planner.
-    # Returns the path profile: points
+    # where to drive: Part 4a's planner,
+    # in five steps. Returns the path
+    # profile: points
     # (x, y, theta, kappa, s), s from
     # the car along the path
     global last_plan
     road_width = world_model.road_data["width"]
 
-    # 1. the obstacles and the last
-    # plan, in SL
-    boxes = obstacle_boxes(world_model, reference_line)
-    last_sl = last_plan_in_sl(reference_line)
+    # 1a. what is in the way: every
+    # obstacle as a box in SL
+    boxes = obstacles_in_sl(world_model, reference_line)
 
-    # 2. where the path starts: the car,
-    # or the last plan where the car is
-    start = start_state(car, reference_line, last_sl)
+    # 1b. where the path starts: on the
+    # last plan, where the car is (or at
+    # the car, if it is too far off)
+    last_sl = last_plan_in_sl(reference_line)
+    start = start_node(car, reference_line, last_sl)
+    # the rest of the last plan, ahead
+    # of the start, as (s, l): a new
+    # path pays for straying from it
     last_sl = [p[:2] for p in last_sl if p[0] >= start[0]]
 
-    # 3. the lattice: sample its nodes,
-    # then find the cheapest way through
-    layers = sample_nodes(start[0], road_width, car)
-    path, scored = lattice(start, layers, boxes, car, last_sl)
+    # 1c. the lattice: layers of nodes
+    # across the road ahead
+    layers = sample_nodes(start, road_width, car)
 
-    # 4. the path, in x and y
-    path_profile, last_plan = path_points(reference_line, start[0], path,
-                                          layers[-1][0][0])
+    # 1d. the cheapest way from the start
+    # through one node of every layer
+    path, scored = cheapest_path(start, layers, boxes, car, last_sl)
 
-    # 5. draw it: TOP VIEW and SL
+    # 1e. that path back in x and y, and
+    # remembered for the next run
+    path_profile, last_plan = path_to_xy(reference_line, start, path)
+
+    # draw it: TOP VIEW and SL
     draw_reference_line(reference_line)
     draw_path_lattice(reference_line, scored, layers, path, boxes,
                       road_width)
     return path_profile
 
+
+# 1a. what is in the way
+
+def obstacles_in_sl(world_model, reference_line):
+    # every obstacle as the stretch of
+    # road it covers in SL: (s from, s
+    # to, l from, l to), from its four
+    # corners
+    boxes = []
+    for o in world_model.obstacles:
+        angle = math.radians(o["heading_deg"])
+        corners = []
+        for a, b in [(1, 1), (1, -1), (-1, -1), (-1, 1)]:
+            along, side = a * o["length"] / 2, b * o["width"] / 2
+            x = o["x"] + along * math.cos(angle) - side * math.sin(angle)
+            y = o["y"] + along * math.sin(angle) + side * math.cos(angle)
+            corners.append(to_sl(reference_line, x, y))
+        s_values = [c[0] for c in corners]
+        l_values = [c[1] for c in corners]
+        if max(s_values) > 0 and min(s_values) < reference_line[-1][4]:
+            boxes.append((min(s_values), max(s_values),
+                          min(l_values), max(l_values)))
+    return boxes
+
+
+# 1b. where the path starts
 
 def last_plan_in_sl(reference_line):
     # the last plan, in this run's SL:
@@ -335,9 +278,11 @@ def last_plan_in_sl(reference_line):
     return result
 
 
-def start_state(car, reference_line, last_sl):
-    # where the path starts, as (s, l,
-    # dl, ddl): from the last plan at
+def start_node(car, reference_line, last_sl):
+    # where the path starts, as a node
+    # (s, l, dl, ddl): where it is, and
+    # how its path leaves it (slope dl,
+    # bend ddl). From the last plan at
     # the car's s, if the car is within
     # REPLAN_THRESHOLD of it, so the new
     # plan goes on from the old one and
@@ -361,57 +306,97 @@ def start_state(car, reference_line, last_sl):
     return s0, l0, dl0, ddl0
 
 
-def obstacle_boxes(world_model, reference_line):
-    # every obstacle as the stretch of
-    # road it covers in SL: (s from, s
-    # to, l from, l to), from its four
-    # corners
-    boxes = []
-    for o in world_model.obstacles:
-        angle = math.radians(o["heading_deg"])
-        corners = []
-        for a, b in [(1, 1), (1, -1), (-1, -1), (-1, 1)]:
-            along, side = a * o["length"] / 2, b * o["width"] / 2
-            x = o["x"] + along * math.cos(angle) - side * math.sin(angle)
-            y = o["y"] + along * math.sin(angle) + side * math.cos(angle)
-            corners.append(to_sl(reference_line, x, y))
-        s_values = [c[0] for c in corners]
-        l_values = [c[1] for c in corners]
-        if max(s_values) > 0 and min(s_values) < reference_line[-1][4]:
-            boxes.append((min(s_values), max(s_values),
-                          min(l_values), max(l_values)))
-    return boxes
+# 1c. the lattice's nodes
+
+def sample_nodes(start, road_width, car):
+    # the lattice's nodes, layer by
+    # layer: LAYERS layers, one every
+    # PATH_PLANNING_HORIZON / LAYERS
+    # meters ahead of the start, each
+    # with NODES_PER_LAYER nodes spread
+    # across the road, as far out as
+    # EDGE_ROOM lets the car's side go.
+    # A node is (s, l, dl, ddl), like
+    # the start; the path arrives at it
+    # straight along the road, so dl
+    # and ddl are 0
+    edge = road_width / 2 - car.width / 2 - EDGE_ROOM
+    gap = PATH_PLANNING_HORIZON / LAYERS
+    layers = []
+    for r in range(LAYERS):
+        s = start[0] + gap * (r + 1)
+        layer = []
+        for i in range(NODES_PER_LAYER):
+            if NODES_PER_LAYER == 1:
+                l = 0.0
+            else:
+                l = -edge + 2 * edge * i / (NODES_PER_LAYER - 1)
+            layer.append((s, l, 0.0, 0.0))
+        layers.append(layer)
+    return layers
 
 
-def join(s0, l0, dl0, s1, l1, ddl0=0.0):
-    # a smooth curve l(s) from (s0, l0),
-    # leaving with slope dl0 and bend
-    # ddl0, to (s1, l1), arriving
-    # straight along the road and
-    # without bending. A polynomial of
-    # degree 5 (quintic)
-    t = s1 - s0
-    # what is left to do after the
-    # start's own l, slope and bend:
-    # this much l, slope and bend
-    h = l1 - (l0 + dl0 * t + 0.5 * ddl0 * t * t)
-    v = -(dl0 + ddl0 * t)
-    w = -ddl0
-    return (s0, s1, [l0, dl0, 0.5 * ddl0,
-                     (10 * h - 4 * v * t + 0.5 * w * t * t) / t ** 3,
-                     (-15 * h + 7 * v * t - w * t * t) / t ** 4,
-                     (6 * h - 3 * v * t + 0.5 * w * t * t) / t ** 5])
+# 1d. the cheapest way through
+
+def cheapest_path(start, layers, boxes, car, last_sl):
+    # Dynamic programming. Go layer by
+    # layer, and for every node keep only
+    # the cheapest way to it from the
+    # start: what it costs, and its
+    # joins. The next layer builds on
+    # those, and never looks further
+    # back. join(), in TOOLS, is the
+    # smooth curve from one node to the
+    # next. Every join scored is kept
+    # for the page
+    scored = []
+    # the layer before: at first, the
+    # start alone, reached for nothing
+    nodes = [start]
+    ways = [(0.0, [])]
+    for layer in layers:
+        new_ways = []
+        for node in layer:
+            # every node of the layer
+            # before could lead here: keep
+            # the cheapest way
+            best = None
+            for before, (cost_so_far, joins) in zip(nodes, ways):
+                curve = join(before, node)
+                cost, collision = join_cost(curve, boxes, car, last_sl)
+                scored.append((curve, collision))
+                if best is None or cost_so_far + cost < best[0]:
+                    best = (cost_so_far + cost, joins + [curve])
+            new_ways.append(best)
+        nodes, ways = layer, new_ways
+    # the cheapest way to any node of
+    # the last layer
+    _, joins = min(ways, key=lambda way: way[0])
+    return joins, scored
 
 
-def join_at(curve, s):
-    # l, dl and ddl of a join at s
-    s0, s1, c = curve
-    u = s - s0
-    l = c[0] + u * (c[1] + u * (c[2] + u * (c[3] + u * (c[4] + u * c[5]))))
-    dl = c[1] + u * (2 * c[2] + u * (3 * c[3] + u * (4 * c[4] + u * 5 * c[5])))
-    ddl = 2 * c[2] + u * (6 * c[3] + u * (12 * c[4] + u * 20 * c[5]))
-    return l, dl, ddl
+def join_cost(curve, boxes, car, last_sl):
+    # drive the join a meter at a time,
+    # and add up the four costs. The
+    # collision part comes back too: it
+    # colors the join
+    s0, s1, _ = curve
+    total = 0.0
+    collision = 0.0
+    meters = max(1, round(s1 - s0))
+    for k in range(1, meters + 1):
+        s = s0 + (s1 - s0) * k / meters
+        l, dl, _ = join_at(curve, s)
+        collision += collision_cost(s, l, boxes, car)
+        total += lane_keep_cost(l)
+        total += consistency_cost(s, l, last_sl)
+        total += lateral_change_cost(dl)
+    return total + collision, collision
 
+
+# the four costs, for one meter of a
+# join: their weights are the knobs
+# at the top
 
 def gap_to(box, s, l, car):
     # meters between the car at (s, l)
@@ -451,95 +436,14 @@ def consistency_cost(s, l, last_sl):
 
 
 def lateral_change_cost(dl):
+    # dl: meters sideways per meter
+    # along the road
     return WEIGHT_LATERAL_CHANGE * dl ** 2
 
 
-def join_cost(curve, boxes, car, last_sl):
-    # drive the join a meter at a time,
-    # and add up the four costs. The
-    # collision part comes back too: it
-    # colors the join
-    s0, s1, _ = curve
-    total = 0.0
-    collision = 0.0
-    meters = max(1, round(s1 - s0))
-    for k in range(1, meters + 1):
-        s = s0 + (s1 - s0) * k / meters
-        l, dl, _ = join_at(curve, s)
-        collision += collision_cost(s, l, boxes, car)
-        total += lane_keep_cost(l)
-        total += consistency_cost(s, l, last_sl)
-        total += lateral_change_cost(dl)
-    return total + collision, collision
+# 1e. the path in x and y
 
-
-def sample_nodes(start_s, road_width, car):
-    # the lattice's nodes, layer by
-    # layer: LAYERS layers, one every
-    # PATH_PLANNING_HORIZON / LAYERS
-    # meters ahead of start_s, each with
-    # NODES_PER_LAYER nodes (s, l)
-    # spread across the road, as far out
-    # as EDGE_ROOM lets the car's side go
-    edge = road_width / 2 - car.width / 2 - EDGE_ROOM
-    gap = PATH_PLANNING_HORIZON / LAYERS
-    layers = []
-    for r in range(LAYERS):
-        s = start_s + gap * (r + 1)
-        layer = []
-        for i in range(NODES_PER_LAYER):
-            if NODES_PER_LAYER == 1:
-                l = 0.0
-            else:
-                l = -edge + 2 * edge * i / (NODES_PER_LAYER - 1)
-            layer.append((s, l))
-        layers.append(layer)
-    return layers
-
-
-def lattice(start, layers, boxes, car, last_sl):
-    # layer by layer, for every node: the
-    # cheapest way there, and the joins
-    # it takes. Every join scored is
-    # kept for the page
-    s0, l0, dl0, ddl0 = start
-    cheapest = [0.0]
-    ways = [[]]
-    scored = []
-    last_layer = [(s0, l0)]
-    for r, layer in enumerate(layers):
-        new_cheapest, new_ways = [], []
-        for s, l in layer:
-            best = None
-            for i, (last_s, last_l) in enumerate(last_layer):
-                # from the start, with its
-                # slope and bend; from a node,
-                # straight along the road
-                if r == 0:
-                    curve = join(s0, l0, dl0, s, l, ddl0)
-                else:
-                    curve = join(last_s, last_l, 0.0, s, l)
-                cost, obstacle_cost = join_cost(curve, boxes, car,
-                                                last_sl)
-                scored.append((curve, obstacle_cost))
-                if best is None or cheapest[i] + cost < best[0]:
-                    best = (cheapest[i] + cost, ways[i] + [curve])
-            new_cheapest.append(best[0])
-            new_ways.append(best[1])
-        cheapest, ways = new_cheapest, new_ways
-        last_layer = layer
-    return ways[cheapest.index(min(cheapest))], scored
-
-
-def path_at(path, s):
-    # l, dl and ddl of the chosen path
-    for curve in path:
-        if s <= curve[1]:
-            return join_at(curve, max(s, curve[0]))
-    return join_at(path[-1], path[-1][1])
-
-
-def path_points(reference_line, s0, path, end_s):
+def path_to_xy(reference_line, start, path):
     # the chosen path in x and y: the
     # reference line's spot at the car,
     # then its points ahead, moved onto
@@ -548,6 +452,8 @@ def path_points(reference_line, s0, path, end_s):
     # with s from the car along the path;
     # and the same points as (x, y, l,
     # dl, ddl), for the next run
+    s0 = start[0]
+    end_s = path[-1][1]
     x, y, theta, kappa, s = point_at(reference_line, s0)
     here = (x + (s0 - s) * math.cos(theta),
             y + (s0 - s) * math.sin(theta), theta, kappa, s0)
@@ -562,6 +468,14 @@ def path_points(reference_line, s0, path, end_s):
             s += math.dist(path_profile[-1][:2], (x, y))
         path_profile.append((x, y, theta, kappa, s))
     return path_profile, plan
+
+
+def path_at(path, s):
+    # l, dl and ddl of the chosen path
+    for curve in path:
+        if s <= curve[1]:
+            return join_at(curve, max(s, curve[0]))
+    return join_at(path[-1], path[-1][1])
 
 
 # ======================================
@@ -877,7 +791,7 @@ def draw_path_lattice(reference_line, scored, layers, path, boxes,
             points.append((s, join_at(curve, s)[0]))
         draw_both(reference_line, points, 0.05, join_color(obstacle_cost, 0.35))
     for layer in layers:
-        for s, l in layer:
+        for s, l, _, _ in layer:
             draw_both(reference_line, [(s, l), (s + 0.01, l)], 0.35, "rgb(90, 40, 170)")
 
     ink = "rgb(42, 43, 41)"
@@ -939,3 +853,131 @@ def draw_predictions(world_model, reference_line):
             t = SPEED_HORIZON * k / 14
             points.append(predict(mover, reference_line, t)[:2])
         drawLine(points, 0.15, "rgba(196, 50, 42, 0.7)")
+
+
+# ======================================
+# TOOLS: the math behind the steps
+# ======================================
+
+# The geometry behind the steps. You
+# can use these without reading them.
+
+def join(a, b):
+    # a smooth curve l(s) from node a,
+    # leaving with its slope and bend,
+    # to node b, arriving straight along
+    # the road and without bending. A
+    # polynomial of degree 5 (quintic)
+    s0, l0, dl0, ddl0 = a
+    s1, l1 = b[:2]
+    t = s1 - s0
+    # what is left to do after the
+    # start's own l, slope and bend:
+    # this much l, slope and bend
+    h = l1 - (l0 + dl0 * t + 0.5 * ddl0 * t * t)
+    v = -(dl0 + ddl0 * t)
+    w = -ddl0
+    return (s0, s1, [l0, dl0, 0.5 * ddl0,
+                     (10 * h - 4 * v * t + 0.5 * w * t * t) / t ** 3,
+                     (-15 * h + 7 * v * t - w * t * t) / t ** 4,
+                     (6 * h - 3 * v * t + 0.5 * w * t * t) / t ** 5])
+
+
+def join_at(curve, s):
+    # l, dl and ddl of a join at s
+    s0, s1, c = curve
+    u = s - s0
+    l = c[0] + u * (c[1] + u * (c[2] + u * (c[3] + u * (c[4] + u * c[5]))))
+    dl = c[1] + u * (2 * c[2] + u * (3 * c[3] + u * (4 * c[4] + u * 5 * c[5])))
+    ddl = 2 * c[2] + u * (6 * c[3] + u * (12 * c[4] + u * 20 * c[5]))
+    return l, dl, ddl
+
+
+def smooth_curve(points, loop, gap):
+    # a smooth curve through the
+    # reference points (the waypoints,
+    # which can be far apart), with a
+    # point about every `gap` meters.
+    # Each point is (x, y, theta, kappa,
+    # s): where it is, which way the road
+    # goes (radians), how much it turns
+    # per meter (1 / the radius, left is
+    # plus), and how far along it is
+    n = len(points)
+
+    def at(i):
+        if loop:
+            return points[i % n]
+        return points[max(0, min(n - 1, i))]
+
+    result = []
+    s = 0.0
+    spans = n if loop else n - 1
+    for i in range(spans):
+        p0, p1, p2, p3 = at(i - 1), at(i), at(i + 1), at(i + 2)
+        # one piece about every gap
+        # meters, and at least 4
+        pieces = max(4, round(math.dist(p1, p2) / gap))
+        # an open road ends at its last
+        # waypoint
+        if not loop and i == spans - 1:
+            pieces_drawn = pieces + 1
+        else:
+            pieces_drawn = pieces
+        for k in range(pieces_drawn):
+            t = k / pieces
+            x, dx, ddx = catmull_rom(p0[0], p1[0], p2[0], p3[0], t)
+            y, dy, ddy = catmull_rom(p0[1], p1[1], p2[1], p3[1], t)
+            if result:
+                s += math.dist(result[-1][:2], (x, y))
+            theta = math.atan2(dy, dx)
+            size = math.hypot(dx, dy)
+            kappa = 0.0
+            if size > 1e-9:
+                kappa = (dx * ddy - dy * ddx) / size ** 3
+            result.append((x, y, theta, kappa, s))
+    return result
+
+
+def catmull_rom(p0, p1, p2, p3, t):
+    # one coordinate (x or y) of the
+    # curve from p1 to p2, at t from 0
+    # to 1: where it is, and how fast
+    # that changes (first and second
+    # derivative). It is the curve
+    # SteerPy draws the road with
+    a = 2.0 * p1
+    b = -p0 + p2
+    c = 2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3
+    d = -p0 + 3.0 * p1 - 3.0 * p2 + p3
+    t2 = t * t
+    t3 = t2 * t
+    return (0.5 * (a + b * t + c * t2 + d * t3),
+            0.5 * (b + 2.0 * c * t + 3.0 * d * t2),
+            0.5 * (2.0 * c + 6.0 * d * t))
+
+
+def point_at(reference_line, s):
+    # the point of the reference line
+    # nearest to s. Its points are in
+    # order of s: bisect finds the
+    # first one at or past s, and the
+    # one before it may be nearer
+    i = bisect.bisect_left(reference_line, s, key=lambda p: p[4])
+    return min(reference_line[max(0, i - 1):i + 1],
+               key=lambda p: abs(p[4] - s))
+
+
+def to_xy(point, l, dl, ddl):
+    # a point of the reference line, moved l
+    # to the left: x, y, and the heading
+    # and curve of a path with this dl
+    # and ddl there
+    x, y, theta, kappa, _ = point
+    q = 1 - kappa * l
+    delta = math.atan2(dl, q)
+    cos_d = math.cos(delta)
+    path_kappa = ((ddl + kappa * dl * dl / q) * cos_d * cos_d / q
+                  + kappa) * cos_d / q
+    return (x - l * math.sin(theta), y + l * math.cos(theta),
+            theta + delta, path_kappa)

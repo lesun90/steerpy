@@ -244,12 +244,18 @@ def path_planner(car, world_model, reference_line):
 def obstacles_in_sl(world_model, reference_line):
     # every obstacle on the road ahead,
     # as the stretch of road it covers
-    # in SL: a Box
+    # in SL: a Box. Only what reaches
+    # onto the road: on a loop, the far
+    # side of the track can also be
+    # within reach of s
     end_s = reference_line[-1].s
+    side = world_model.road_data["width"] / 2
     boxes = []
     for obstacle in world_model.obstacles:
         box = box_in_sl(obstacle, reference_line)
-        if box.s_to > 0 and box.s_from < end_s:
+        ahead = box.s_to > 0 and box.s_from < end_s
+        on_road = box.l_to > -side and box.l_from < side
+        if ahead and on_road:
             boxes.append(box)
     return boxes
 

@@ -264,6 +264,12 @@ select, dialog input:not([type=checkbox]) {
 @media (min-width: 1100px) {
   .side:has(.panel) .plot canvas { height: clamp(52px, 8vh, 96px); }
   .side:has(.panel) .panel canvas { height: clamp(92px, 12vh, 124px); }
+  /* two panels: all of them smaller, and the column scrolls on a short screen */
+  .side:has(.panel + .panel) { overflow-y: auto; }
+  .side:has(.panel + .panel) .top-view { min-height: 120px; }
+  .side:has(.panel + .panel) .track h2 { display: none; }
+  .side:has(.panel + .panel) .plot:not(.panel) canvas { height: clamp(44px, 5.5vh, 96px); }
+  .side:has(.panel + .panel) .panel canvas { height: clamp(76px, 9.5vh, 124px); }
 }
 .panel h2 .unit { text-transform: none; letter-spacing: 0; }
 

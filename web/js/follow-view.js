@@ -7,6 +7,7 @@ import { onDrag } from './gestures.js';
 const SHOWS_M = 24;             // across the shorter side, at the usual zoom
 const ZOOM = [0.2, 6];          // from 5 times as much ground to 6 times closer
 const BACK_S = 0.12;            // gliding back: the time to cover about two thirds of the way
+const AHEAD_SHARE = 0.25;       // the middle of the view is this share of SHOWS_M ahead of the car
 
 export class FollowView {
   constructor(player) {
@@ -42,7 +43,13 @@ export class FollowView {
       this.offset = this.offset.map(meters => (Math.abs(meters * keep) * this.scale < 0.3 ? 0 : meters * keep));
     }
     this.scale = Math.min(this.canvas.clientWidth, this.canvas.clientHeight) / SHOWS_M * this.zoom;
-    drawTopView(this.canvas, this.player, { x: state.x + this.offset[0], y: state.y + this.offset[1], scale: this.scale });
+    // the middle a little ahead of the car, the way it heads: what the planner sees is there
+    const ahead = AHEAD_SHARE * SHOWS_M / this.zoom, heading = state.heading_deg * Math.PI / 180;
+    drawTopView(this.canvas, this.player, {
+      x: state.x + ahead * Math.cos(heading) + this.offset[0],
+      y: state.y + ahead * Math.sin(heading) + this.offset[1],
+      scale: this.scale,
+    });
   }
 
   /**

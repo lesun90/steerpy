@@ -853,13 +853,20 @@ def draw_path_lattice(reference_line, scored, layers, path, boxes,
 
 
 def draw_st(regions_st, times, ways, plan):
-    # the ST panel: each region, filled
-    # and outlined; every way the lattice
-    # kept to its last layer, redder the
-    # more it paid for coming close to a
-    # region; the plan at TARGET_SPEED,
-    # faint; and the chosen plan
-    ink = "rgb(42, 43, 41)"
+    # the ST panel: every way the lattice
+    # kept to its last layer that stays
+    # out of the regions, faint, redder
+    # the more it paid for coming close
+    # to one; each region, hatched and
+    # outlined; the plan at TARGET_SPEED,
+    # faint; and the chosen plan, on top
+    for way, near in ways:
+        if near < HIT_COST:
+            red = min(1.0, near / (WEIGHT_GAP * STOP_GAP))
+            color = (f"rgba({170 + 60 * red:.0f}, {90 - 60 * red:.0f}, "
+                     f"{255 - 215 * red:.0f}, 0.3)")
+            drawLine([(r * TIME_STEP, s) for r, s in enumerate(way)], 0.05,
+                     color, panel="ST", axes=("t", "s"))
     for stretches in regions_st:
         lower, upper = [], []
         for t, stretch in zip(times, stretches):
@@ -867,18 +874,16 @@ def draw_st(regions_st, times, ways, plan):
                 continue
             lower.append((t, stretch[0]))
             upper.append((t, stretch[1]))
-            drawLine([(t, stretch[0]), (t, stretch[1])], 0.6,
-                     "rgba(196, 50, 42, 0.3)", panel="ST", axes=("t", "s"))
+            drawLine([(t, stretch[0]), (t, stretch[1])], 0.15,
+                     "rgba(196, 50, 42, 0.5)", panel="ST")
         if lower:
-            drawLine(lower + upper[::-1] + lower[:1], 0.15, ink, panel="ST")
-    for way, near in ways:
-        drawLine([(r * TIME_STEP, s) for r, s in enumerate(way)], 0.05,
-                 join_color(near, 0.35, WEIGHT_GAP * STOP_GAP), panel="ST")
+            drawLine(lower + upper[::-1] + lower[:1], 0.12,
+                     "rgb(150, 35, 30)", panel="ST")
     end = SPEED_HORIZON
     drawLine([(0, 0), (end, TARGET_SPEED * end)], 0.08,
-             "rgba(42, 43, 41, 0.35)", panel="ST", axes=("t", "s"))
-    drawLine([(r * TIME_STEP, s) for r, s in enumerate(plan)], 0.25, ink,
-             panel="ST")
+             "rgba(42, 43, 41, 0.35)", panel="ST")
+    drawLine([(r * TIME_STEP, s) for r, s in enumerate(plan)], 0.25,
+             "rgb(42, 43, 41)", panel="ST", axes=("t", "s"))
 
 
 def draw_predictions(world_model, reference_line):

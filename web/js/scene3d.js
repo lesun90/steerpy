@@ -14,6 +14,7 @@ const VIEWS = {                    // seen from: degrees around the car, degrees
 const QUALITY = [[2, 2048], [1.25, 1024], [1, 1024], [0.75, 0], [0.5, 0]];
 const PLANNED_POINTS = 400;         // of the planner's line, at most
 const PLANNED_HALF_M = 0.14;        // half the width of its strip on the ground
+const FULL_COLOR_ACCEL = 1.5;       // m/s²: speeding up this hard is fully green, slowing down fully red
 const PUFFS = 36;
 const TRACK_POINTS = 300;
 const WHEEL_SIDE_M = 0.86, REAR_M = 1.4, MARK_M = 0.11;
@@ -157,8 +158,9 @@ export class Scene3D {
   _addPlannedStrip() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PLANNED_POINTS * 18), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(PLANNED_POINTS * 18), 3));
     geometry.setDrawRange(0, 0);
-    const look = new THREE.MeshBasicMaterial({ color: 0x1f2a2e, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+    const look = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
     this.planned = new THREE.Mesh(geometry, look);
     this.planned.frustumCulled = false;
     this.scene.add(this.planned);
@@ -179,14 +181,18 @@ export class Scene3D {
         return [ex, ey, this.ground.height(ex, ey) + 0.05];
       });
     });
-    const { position } = this.planned.geometry.attributes;
+    const colors = points.map((_, i) => speedColor(points, i));
+    const { position, color } = this.planned.geometry.attributes;
     let at = 0;
     for (let i = 1; i < edges.length; i++) {
       const [a, b] = edges[i - 1], [c, d] = edges[i];
-      for (const [x, y, z] of [a, b, c, c, b, d]) position.setXYZ(at++, x, y, z);
+      for (const [[x, y, z], k] of [[a, i - 1], [b, i - 1], [c, i], [c, i], [b, i - 1], [d, i]]) {
+        position.setXYZ(at, x, y, z);
+        color.setXYZ(at++, ...colors[k]);
+      }
     }
     this.planned.geometry.setDrawRange(0, at);
-    position.needsUpdate = true;
+    position.needsUpdate = color.needsUpdate = true;
   }
 
   // ---- dust behind the rear wheels
@@ -248,4 +254,19 @@ export class Scene3D {
     this.tracks.geometry.setDrawRange(0, at);
     position.needsUpdate = true;
   }
+}
+
+/**
+ * The color of the planner's line at point i: white where its target speed stays the same, greener
+ * where it asks to speed up, redder where it asks to slow down. The acceleration it asks for is
+ * (v1² - v0²) / (2 × distance), between the points on either side.
+ */
+function speedColor(points, i) {
+  const [x0, y0, v0 = 0] = points[Math.max(0, i - 1)], [x1, y1, v1 = 0] = points[Math.min(points.length - 1, i + 1)];
+  const distance = Math.hypot(x1 - x0, y1 - y0);
+  const accel = distance > 1e-6 ? (v1 * v1 - v0 * v0) / (2 * distance) : 0;
+  const share = Math.min(1, Math.abs(accel) / FULL_COLOR_ACCEL);
+  // from white to green (0.15, 0.75, 0.3) or to red (0.85, 0.12, 0.08)
+  const [r, g, b] = accel > 0 ? [0.15, 0.75, 0.3] : [0.85, 0.12, 0.08];
+  return [1 + (r - 1) * share, 1 + (g - 1) * share, 1 + (b - 1) * share];
 }

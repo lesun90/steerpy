@@ -10,15 +10,13 @@ import { Player } from './player.js';
 import { TIME_LIMIT_MS } from './sim-client.js';
 import { Track } from './track.js';
 import { View3D } from './view3d.js';
-import { drawTopView } from './topview.js';
+import { FollowView } from './follow-view.js';
 import { drawPlots, initPlots } from './plots.js';
 import { drawPanels } from './panels.js';
 import { initSettings, showBeams, showSettings } from './settings.js';
 import { initKeyboard } from './keyboard.js';
 import { loadLesson, requestedLesson, showLesson, showMissingLesson } from './lesson.js';
 import { hideLoading, showLoadError, showLoading, showProgress, showStopped, updateStatus } from './status.js';
-
-const TOP_VIEW_M = 24;        // how much the small top view shows
 
 const player = new Player({
   change: showPlayer,
@@ -30,6 +28,7 @@ const player = new Player({
 const actions = new Actions(player, showView);
 const view3d = new View3D(player);
 const track = new Track(player, actions);
+const topView = new FollowView(player);
 
 /** On a phone, driving and code take turns. */
 function showView(view) {
@@ -70,8 +69,7 @@ function draw(now) {
   view3d.draw(now);
   const { state } = player;
   if (!state) return;
-  const canvas = $('topCanvas');
-  drawTopView(canvas, player, { x: state.x, y: state.y, scale: Math.min(canvas.clientWidth, canvas.clientHeight) / TOP_VIEW_M });
+  topView.draw(now);
   $('beforeKey').hidden = !player.trailBefore.length;
   track.bigView.draw();
   $('offPath').textContent = `off path ${state.off_path.toFixed(2)} m`;

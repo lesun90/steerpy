@@ -269,6 +269,7 @@ class Simulation:
         path = self.world_model.road_data["path"]
         self.road = Road(path, config.road_width, config.loop, self.world_model.obstacles)
         self.terrain = Terrain(self.road, config.terrain)
+        self.obstacle_type = config.obstacle_type
 
     def _place_car(self, config):
         car = self.car = Car()

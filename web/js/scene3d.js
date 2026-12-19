@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { HAZE, makeLandscape, makeSky } from './landscape3d.js';
 import { makeCar } from './car3d.js';
 import { Ground } from './ground.js';
+import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
 
 const RADIANS = Math.PI / 180;
 const FIELD_OF_VIEW = 32;
@@ -13,8 +14,10 @@ const VIEWS = {                    // seen from: degrees around the car, degrees
 // from best to fastest: pixels per CSS pixel, and the size of the shadow picture
 const QUALITY = [[2, 2048], [1.25, 1024], [1, 1024], [0.75, 0], [0.5, 0]];
 const PLANNED_POINTS = 400;         // of the planner's line, at most
-const PLANNED_HALF_M = 0.14;        // half the width of its strip on the ground
-const FULL_COLOR_ACCEL = 1.5;       // m/s²: speeding up this hard is fully green, slowing down fully red
+const PLANNED_HALF_M = 0.3;         // half the width of its strip on the ground
+const PLANNED_FADE_M = 6;           // it fades out over its last meters
+const PLANNED_OPACITY = 0.85;
+const PLANNED_STEADY = [0.16, 0.56, 0.96];   // blue where the speed holds, as on the page; green and red from planned.js
 const PUFFS = 36;
 const TRACK_POINTS = 300;
 const WHEEL_SIDE_M = 0.86, REAR_M = 1.4, MARK_M = 0.11;
@@ -156,39 +159,50 @@ export class Scene3D {
   // ---- the planner's line, as a strip on the ground
 
   _addPlannedStrip() {
+    const vertices = PLANNED_POINTS * 6;
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PLANNED_POINTS * 18), 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(PLANNED_POINTS * 18), 3));
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vertices * 4), 4));
     geometry.setDrawRange(0, 0);
-    const look = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+    // its colors as they are: no tone mapping, which would dull them
+    const look = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     this.planned = new THREE.Mesh(geometry, look);
     this.planned.frustumCulled = false;
+    this.planned.renderOrder = 1;                  // over the tire marks
     this.scene.add(this.planned);
   }
 
+  /** A strip along the planner's line, its color running from red (slowing down) through blue to green (speeding up). */
   _placePlannedStrip({ lines }) {
-    const points = (lines.find(line => line.points[0].length > 2)?.points ?? []).slice(0, PLANNED_POINTS);
+    const points = (lines.find(isPlanned)?.points ?? []).slice(0, PLANNED_POINTS);
     const key = points.length && `${points.length} ${points[0]} ${points.at(-1)}`;
     if (this.plannedKey === key) return;          // the planner changes its line ten times a second
     this.plannedKey = key;
+    let along = 0;
     // each point gets two edges, across the direction from the point before to the point after
     const edges = points.map(([x, y], i) => {
       const [x0, y0] = points[Math.max(0, i - 1)], [x1, y1] = points[Math.min(points.length - 1, i + 1)];
       const length = Math.hypot(x1 - x0, y1 - y0) || 1;
       const across = [-(y1 - y0) / length * PLANNED_HALF_M, (x1 - x0) / length * PLANNED_HALF_M];
-      return [-1, 1].map(side => {
+      if (i) along += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]);
+      return { along, sides: [-1, 1].map(side => {
         const ex = x + side * across[0], ey = y + side * across[1];
         return [ex, ey, this.ground.height(ex, ey) + 0.05];
-      });
+      }) };
     });
-    const colors = points.map((_, i) => speedColor(points, i));
+    // the same colors as the top view: given as on the page, kept by three.js without the conversion
+    const linear = ([r, g, b]) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace).toArray();
+    const colors = points.map((_, i) => [
+      ...linear(mixSpeedColor(PLANNED_STEADY, speedChange(points, i))),
+      PLANNED_OPACITY * Math.min(1, (along - edges[i].along) / PLANNED_FADE_M),
+    ]);
     const { position, color } = this.planned.geometry.attributes;
     let at = 0;
-    for (let i = 1; i < edges.length; i++) {
-      const [a, b] = edges[i - 1], [c, d] = edges[i];
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = edges[i - 1].sides, [c, d] = edges[i].sides;
       for (const [[x, y, z], k] of [[a, i - 1], [b, i - 1], [c, i], [c, i], [b, i - 1], [d, i]]) {
         position.setXYZ(at, x, y, z);
-        color.setXYZ(at++, ...colors[k]);
+        color.setXYZW(at++, ...colors[k]);
       }
     }
     this.planned.geometry.setDrawRange(0, at);
@@ -254,19 +268,4 @@ export class Scene3D {
     this.tracks.geometry.setDrawRange(0, at);
     position.needsUpdate = true;
   }
-}
-
-/**
- * The color of the planner's line at point i: white where its target speed stays the same, greener
- * where it asks to speed up, redder where it asks to slow down. The acceleration it asks for is
- * (v1² - v0²) / (2 × distance), between the points on either side.
- */
-function speedColor(points, i) {
-  const [x0, y0, v0 = 0] = points[Math.max(0, i - 1)], [x1, y1, v1 = 0] = points[Math.min(points.length - 1, i + 1)];
-  const distance = Math.hypot(x1 - x0, y1 - y0);
-  const accel = distance > 1e-6 ? (v1 * v1 - v0 * v0) / (2 * distance) : 0;
-  const share = Math.min(1, Math.abs(accel) / FULL_COLOR_ACCEL);
-  // from white to green (0.15, 0.75, 0.3) or to red (0.85, 0.12, 0.08)
-  const [r, g, b] = accel > 0 ? [0.15, 0.75, 0.3] : [0.85, 0.12, 0.08];
-  return [1 + (r - 1) * share, 1 + (g - 1) * share, 1 + (b - 1) * share];
 }

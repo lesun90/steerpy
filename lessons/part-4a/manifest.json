@@ -1,0 +1,10 @@
+{
+  "title": "Part 4a: Path Planner - Everything Needs a Plan",
+  "model": "kinematic",
+  "expect": "A trap: a divider runs along the road, and the lane beside it that looks wider ends at an obstacle across it, a dead end. Parts 1 to 3 hit the divider or drive into the dead end. This planner looks 50 m ahead, far enough to see the dead end, scores a lattice of smooth curves, and takes the narrow lane; Part 1's PID controller follows it. The dots are the lattice's nodes, the curves every join it scored, redder where a join comes close to an obstacle. The SL panel shows the same lattice on the road straightened out.",
+  "try": [
+    {"file": "planner.py", "name": "PATH_PLANNING_HORIZON", "value": "20", "effect": "too short to see the dead end: the wide lane looks better. Press Restart run"},
+    {"file": "planner.py", "name": "PATH_PLANNING_HORIZON", "value": "30", "effect": "it sees the dead end, but late. Press Restart run, and watch the divider's nose"},
+    {"file": "planner.py", "name": "NODES_PER_LAYER", "value": "1", "effect": "one node per layer: nothing to choose. Press Restart run"}
+  ]
+}

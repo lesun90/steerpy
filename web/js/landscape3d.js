@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { makeObstacles } from './obstacles3d.js';
 
 export const HAZE = 0xe6d3bf;
 const SKY = 0x86b3cc;
@@ -242,7 +243,7 @@ export function makeLandscape(world, ground, features, { textureSize, anisotropy
 
   const lineMaterial = new LineMaterial({ color: 0x064a52, linewidth: 3.4, dashed: true, dashSize: 1.1, gapSize: 0.7 });
   group.add(makePathLine(world, ground, lineMaterial));
-  for (const obstacle of world.obstacles) group.add(makeObstacle(obstacle, ground));
+  group.add(makeObstacles(world, ground));
   addNature(group, world, ground, features.filter(([, , , , isRock]) => isRock));
 
   return {
@@ -270,21 +271,6 @@ function makePathLine({ path, closed }, ground, lineMaterial) {
   line.computeLineDistances();
   line.frustumCulled = false;
   return line;
-}
-
-function makeObstacle({ x, y, length, width, heading_deg }, ground) {
-  const block = new THREE.Group();
-  const part = (color, grow, height, z) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(length + grow, width + grow, height), material(color));
-    mesh.position.z = z + height / 2;
-    mesh.castShadow = mesh.receiveShadow = true;
-    block.add(mesh);
-  };
-  part(0xe2dccb, 0, 1.15, -0.4);
-  part(0xe36b24, 0.06, 0.16, 0.75);
-  block.position.set(x, y, ground.height(x, y));
-  block.rotation.z = heading_deg * Math.PI / 180;
-  return block;
 }
 
 function addNature(group, world, ground, roadRocks) {

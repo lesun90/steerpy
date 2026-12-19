@@ -161,6 +161,7 @@ class Bridge:
             "width": road.width,
             "closed": road.closed,
             "obstacles": road.obstacles,
+            "obstacle_type": self.sim.obstacle_type,
             "terrain": self.sim.terrain.kind,
         }
 

@@ -13,6 +13,9 @@ CAR_FILE = "car_config.py"
 
 DEFAULT_ROAD_WIDTH = 9.0
 DEFAULT_SAMPLE_DISTANCE = 1.0
+# how obstacles look; only the picture changes, every one is still a rectangle to crash into
+OBSTACLE_TYPES = ("crates", "concrete", "plastic", "hay", "tires", "drums", "striped")
+DEFAULT_OBSTACLE_TYPE = "crates"
 
 LIMITS = {
     "width": 2.0,
@@ -48,6 +51,7 @@ class WorldConfig:
     loop: bool = True
     terrain: str = SMOOTH
     obstacles: list = field(default_factory=list)
+    obstacle_type: str = DEFAULT_OBSTACLE_TYPE
     start: dict = field(default_factory=dict)
 
 
@@ -100,6 +104,11 @@ def read_world(names, source, current=None):
     if terrain not in KINDS:
         fail("terrain", f'terrain must be "smooth" or "bumpy", not {terrain!r}')
 
+    obstacle_type = names.get("obstacle_type", base.obstacle_type)
+    if obstacle_type not in OBSTACLE_TYPES:
+        choices = ", ".join(f'"{name}"' for name in OBSTACLE_TYPES)
+        fail("obstacle_type", f"obstacle_type must be one of {choices}, not {obstacle_type!r}")
+
     return WorldConfig(
         waypoints=list(base.waypoints),
         road_width=positive("road_width", base.road_width),
@@ -107,6 +116,7 @@ def read_world(names, source, current=None):
         loop=bool(names.get("loop", base.loop)),
         terrain=terrain,
         obstacles=_read_obstacles(names.get("obstacles"), fail),
+        obstacle_type=obstacle_type,
         start=_read_start(names.get("car_init"), fail),
     )
 

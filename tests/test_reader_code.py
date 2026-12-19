@@ -121,6 +121,7 @@ class WorldFile(unittest.TestCase):
             STRAIGHT_ROAD + "terrain = 'icy'\n": "smooth",
             STRAIGHT_ROAD + "car_init = 'here'\n": "car_init must be",
             STRAIGHT_ROAD + "obstacles = [(1, 2)]\n": "each obstacle",
+            STRAIGHT_ROAD + "obstacle_type = 'crate'\n": "obstacle_type must be one of",
         }
         for source, expected in cases.items():
             with self.subTest(source):

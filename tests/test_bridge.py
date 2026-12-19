@@ -26,6 +26,7 @@ class Requests(unittest.TestCase):
         self.assertNotIn("error", self.started)
         self.assertEqual(self.started["world"]["width"], 8.0)
         self.assertEqual(self.started["world"]["terrain"], "smooth")
+        self.assertEqual(self.started["world"]["obstacle_type"], "crates")
         self.assertEqual(self.started["limits"]["max_speed"], 10.0)
         self.assertEqual(self.started["state"]["frame"], 0)
 
@@ -50,6 +51,10 @@ class Requests(unittest.TestCase):
         plain = "def planner(car, world):\n    return [(0, 0), (1, 1)]\ndef controller(car, line):\n    return [0, 0]\n"
         self.ask("apply_code", files={"planner.py": plain, "controller.py": plain})
         self.assertIsNone(self.ask("step", count=1)["state"]["target_speed"])
+
+    def test_world_file_chooses_how_obstacles_look(self):
+        source = PART1["world_config.py"] + '\nobstacle_type = "tires"\n'
+        self.assertEqual(self.ask("restart", files={"world_config.py": source})["world"]["obstacle_type"], "tires")
 
     def test_ground_arrives_in_parts(self):
         smooth = self.ask("ground")

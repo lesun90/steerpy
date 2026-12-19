@@ -3,7 +3,8 @@ const TAP_PX = 5;
 
 /**
  * on.move(dx, dy): dragged with one pointer, pixels. on.zoom(factor, x, y): above 1 is closer.
- * on.tap(event): pressed and released in place. Presses on buttons and cards inside are left alone.
+ * on.tap(event): pressed and released in place. on.start() and on.end(): the first pointer went down, the
+ * last one came up. Presses on buttons and cards inside are left alone.
  */
 export function onDrag(element, on) {
   const pointers = new Map();
@@ -19,7 +20,10 @@ export function onDrag(element, on) {
 
   element.addEventListener('pointerdown', event => {
     if (event.button || isInner(event.target)) return;
-    if (!pointers.size) travelled = 0;
+    if (!pointers.size) {
+      travelled = 0;
+      on.start?.();
+    }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     element.setPointerCapture(event.pointerId);
   });
@@ -39,10 +43,13 @@ export function onDrag(element, on) {
     travelled += Math.hypot(next.x - last.x, next.y - last.y);
     if (travelled > TAP_PX) on.move(next.x - last.x, next.y - last.y);
   });
-  element.addEventListener('pointerup', event => {
-    if (pointers.delete(event.pointerId) && travelled <= TAP_PX) on.tap?.(event);
-  });
-  element.addEventListener('pointercancel', event => pointers.delete(event.pointerId));
+  const release = (event, tap) => {
+    if (!pointers.delete(event.pointerId)) return;
+    if (tap && travelled <= TAP_PX) on.tap?.(event);
+    if (!pointers.size) on.end?.();
+  };
+  element.addEventListener('pointerup', event => release(event, true));
+  element.addEventListener('pointercancel', event => release(event, false));
   element.addEventListener('wheel', event => {
     if (event.target.closest('.card') && isInner(event.target)) return;
     event.preventDefault();

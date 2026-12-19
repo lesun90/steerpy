@@ -29,7 +29,7 @@ The goal is simple: make autonomous driving practice playful, practical, and cen
 - `src/runtime/`: the Python side of the web page. `bridge.py` takes one JSON request and gives one JSON reply; `world_file.py` writes path and terrain changes into `world_config.py`
 - `web/`: the page's styles and scripts (plain ES modules, no build step)
   - `main.js` connects everything, `player.js` keeps the clock, `sim-worker.js` runs Python in a background worker
-  - `view3d.js` and `scene3d.js` draw the 3D view, `topview.js` the top view, `big-view.js` is the path editor
+  - `view3d.js` and `scene3d.js` draw the 3D view, `topview.js` the top view, `follow-view.js` the small one that follows the car, `panels.js` the panels, `big-view.js` is the path editor
 - `web/vendor/`: copies of three.js and the IBM Plex Mono font, with their licenses
 - `tools/`: desktop utilities (`steerpy_py_ui.py`: native Python viewer with auto-reload, no browser needed)
 - `tests/`: see [Tests](#tests)
@@ -120,6 +120,7 @@ To add one, also put `steerpy_lesson: <id>` in the post's front matter, which sh
 - `Restart run`: the car goes back to the start and your code stays
 - `Chase` / `Side`: where the camera is. Drag to look around.
 - `Track`: smooth or bumpy terrain (a few bumps and rocks), a ready-made path, or `Edit path` to drag the points yourself. The same editor places obstacles: `Add obstacle` puts one in the middle of the view, drag it where you want it, drag the small square at its corner to change its size, `Turn` (or `R`, `Shift+R`) turns it 15°, and `Remove` or `Delete` takes it away. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
+- Drag the top view to look around, and scroll or pinch to zoom; let go and it comes back to the car, and a double click goes back to the usual zoom. The planner's dots are green where it asks the car to speed up and red where it asks it to slow down, as is its strip in the 3D view.
 - The button on the top view makes it larger. There you can drag and zoom.
 - `Settings`: who drives, simulation speed, physics model, car size and limits, sensors, a random track (sandbox only), and the log
 
@@ -170,7 +171,7 @@ Turn on `Show LiDAR in the top view` in `Settings` to see the beams. Your code c
 
 `drawLine(points, width, color)` draws in the top view, until the next step. `points` is a list of `(x, y)`, and `width` is in meters. A line thinner than 0.1 m has no dark edges, so you can draw many of them, such as all the plans that a controller looked at. Lines have round ends, so two points a centimeter apart draw a dot.
 
-`drawLine(points, width, color, panel="SL", axes=("s", "l"))` draws in a plot of its own instead, for points that are not `(x, y)` on the ground: a planner's `(s, l)`, or `(t, s)` for a speed planner. Each point is `(across, up)`, and each axis fits what was drawn. The panel shows under STEERING while code draws into it, with its name as the title; `axes` names its two axes, and the last one given counts. Up to 4 panels, with 500 lines each per step, like the top view.
+`drawLine(points, width, color, panel="SL", axes=("s", "l"))` draws in a plot of its own instead, for points that are not `(x, y)` on the ground: a planner's `(s, l)`, or `(t, s)` for a speed planner. Each point is `(across, up)`, and each axis fits what was drawn, with numbers at round values; it stays put while the lines change a little. The pointer shows the numbers under it. The panel shows under STEERING while code draws into it, with its name as the title; `axes` names its two axes, and the last one given counts. Up to 4 panels, with 500 lines each per step, like the top view.
 
 ## `world_config.py` Format
 
@@ -190,6 +191,7 @@ terrain = "bumpy"          # optional; "smooth" if left out
 obstacles = [
     (6, 0, 6, 2.5, 25),   # (x, y, length, width, heading_deg)
 ]
+obstacle_type = "tires"   # optional; "crates" if left out. Also "concrete", "plastic", "hay", "drums", "striped"
 
 car_init = [-15.0, -10.0, 0.0, 0.0, 0.0]  # optional
 ```

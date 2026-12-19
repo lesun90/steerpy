@@ -1,5 +1,7 @@
 // Draws the world from above. Reads the player, changes nothing. Works without 3D.
 import { fitCanvas } from './dom.js';
+import { drawLook } from './obstacle-looks.js';
+import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
 
 const RADIANS = Math.PI / 180;
 const INK = '#2a2b29';
@@ -31,7 +33,7 @@ export function drawTopView(canvas, player, camera, edit = null) {
   ctx.lineJoin = ctx.lineCap = 'round';   // a line of two points close together is a dot
   drawGrid(ctx, camera, width * pixel, height * pixel);
   drawRoad(ctx, path ?? world.path, world, pixel);
-  obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, pixel, i === edit?.picked));
+  obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, world.obstacle_type, pixel, i === edit?.picked));
   stroke(ctx, path ? trail : trailBefore, FAINT, 2 * pixel);
   if (!path && state) {
     if (lidarOn && state.lidar) drawLidar(ctx, state, settings.lidar_range, pixel);
@@ -97,37 +99,47 @@ function inPlace(ctx, x, y, heading, draw) {
   ctx.restore();
 }
 
-function box(ctx, length, width, fill, pixel, edge = 1.5) {
+function box(ctx, length, width, fill, pixel) {
   ctx.beginPath();
   ctx.rect(-length / 2, -width / 2, length, width);
   ctx.fillStyle = fill;
   ctx.fill();
   if (!pixel) return;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = edge * pixel;
+  ctx.lineWidth = 1.5 * pixel;
   ctx.stroke();
 }
 
-/** picked: the one chosen in the editor, drawn with a thick edge. */
-function drawObstacle(ctx, { x, y, length, width, heading_deg }, pixel, picked = false) {
+/** In the look of the world's obstacle_type, with the edge of the rectangle that the car crashes into.
+ * picked: the one chosen in the editor, drawn with a thick orange edge. */
+function drawObstacle(ctx, { x, y, length, width, heading_deg }, type, pixel, picked = false) {
   inPlace(ctx, x, y, heading_deg, () => {
-    box(ctx, length, width, picked ? '#f07a3a' : '#e3a27a', pixel, picked ? 3 : 1.5);
-    stroke(ctx, [[-length / 2, -width / 2], [length / 2, width / 2]], INK, pixel);
+    drawLook(ctx, type, length, width, pixel);
+    const edge = [[-length / 2, -width / 2], [length / 2, -width / 2], [length / 2, width / 2], [-length / 2, width / 2]];
+    if (picked) stroke(ctx, edge, '#f07a3a', 5 * pixel, true);
+    stroke(ctx, edge, INK, 1.5 * pixel, true);
   });
 }
 
-/** A line from drawLine(). One whose points have speeds is the planner's, and is drawn as dots. */
-function drawReaderLine(ctx, { points, width, color }, pixel) {
-  if (points[0].length > 2) {
-    ctx.fillStyle = INK;
+const STEADY = [42 / 255, 43 / 255, 41 / 255];      // INK
+
+/**
+ * A line from drawLine(). One whose points have speeds is the planner's, and is drawn as dots: dark
+ * where its speed stays the same, green where it speeds up, red where it slows down, as in the 3D view.
+ */
+function drawReaderLine(ctx, line, pixel) {
+  const { points, width, color } = line;
+  if (isPlanned(line)) {
     let last = null;
-    for (const [x, y] of points) {
-      if (last && Math.hypot(x - last[0], y - last[1]) < 7 * pixel) continue;
+    points.forEach(([x, y], i) => {
+      if (last && Math.hypot(x - last[0], y - last[1]) < 7 * pixel) return;
       last = [x, y];
+      const [r, g, b] = mixSpeedColor(STEADY, speedChange(points, i)).map(part => Math.round(part * 255));
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.beginPath();
       ctx.arc(x, y, 2.3 * pixel, 0, 7);
       ctx.fill();
-    }
+    });
     return;
   }
   if (width < THIN_LINE) return stroke(ctx, points, color, 1.2 * pixel);

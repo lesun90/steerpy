@@ -4,12 +4,88 @@ import math
 TARGET_SPEED = 5.0  # meters per second
 POINTS = 15         # how many points
 
-# the reference line: built on the
+
+def planner(car, world_model):
+    # 1. the road's centerline: a smooth
+    # curve through its waypoints
+    centerline = road_centerline(world_model)
+
+    # 2. its point nearest to the car
+    nearest = nearest_index(centerline, car.x, car.y)
+
+    # 3. the trajectory: POINTS points of
+    # the centerline from there on, at
+    # TARGET_SPEED. A point is (x, y,
+    # speed, theta, kappa, s, t): s,
+    # meters from its first point; t,
+    # seconds from now
+    trajectory = trajectory_ahead(centerline, nearest, world_model.loop)
+    return trajectory
+
+
+# ======================================
+# TOOLS: the Python and the geometry
+# behind the steps. You can use these
+# without reading them.
+# ======================================
+
+# the road's centerline: made on the
 # first run, from the road's
 # waypoints, and again only if the
 # road changes
 waypoints = None
-line = []
+centerline = []
+
+
+def road_centerline(world_model):
+    # the whole road's centerline, as
+    # points (x, y, theta, kappa, s):
+    # made again only if the road
+    # changes
+    global waypoints, centerline
+    road = world_model.road_data
+    if road["waypoints"] != waypoints:
+        waypoints = road["waypoints"]
+        centerline = smooth_curve(waypoints, world_model.loop,
+                                  road["sample_distance"])
+    return centerline
+
+
+def nearest_index(points, x, y):
+    # the index of the point nearest to
+    # (x, y); each point starts with its
+    # x and y
+    best = 0
+    best_distance = math.dist(points[0][:2], (x, y))
+    for i in range(1, len(points)):
+        distance = math.dist(points[i][:2], (x, y))
+        if distance < best_distance:
+            best, best_distance = i, distance
+    return best
+
+
+def trajectory_ahead(centerline, nearest, loop):
+    # POINTS points of the centerline
+    # from `nearest` on (on a loop, on
+    # past the last point to the first),
+    # each with TARGET_SPEED, s and t
+    trajectory = []
+    s = 0.0
+    for k in range(POINTS):
+        i = nearest + k
+        if loop:
+            i = i % len(centerline)
+        elif i >= len(centerline):
+            break
+        x, y, theta, kappa, _ = centerline[i]
+        if trajectory:
+            s += math.dist(trajectory[-1][:2], (x, y))
+        if TARGET_SPEED > 0:
+            t = s / TARGET_SPEED
+        else:
+            t = 0.0
+        trajectory.append((x, y, TARGET_SPEED, theta, kappa, s, t))
+    return trajectory
 
 
 def catmull_rom(p0, p1, p2, p3, t):
@@ -30,10 +106,10 @@ def catmull_rom(p0, p1, p2, p3, t):
             0.5 * (2.0 * c + 6.0 * d * t))
 
 
-def reference_line(points, loop, gap):
+def smooth_curve(points, loop, gap):
     # a smooth curve through the
-    # reference points (the waypoints,
-    # which can be far apart), with a
+    # waypoints (which can be far
+    # apart), with a
     # point about every `gap` meters.
     # Each point is (x, y, theta, kappa,
     # s): where it is, which way the road
@@ -74,39 +150,3 @@ def reference_line(points, loop, gap):
                 kappa = (dx * ddy - dy * ddx) / size ** 3
             result.append((x, y, theta, kappa, s))
     return result
-
-
-def planner(car, world_model):
-    global waypoints, line
-    road = world_model.road_data
-
-    # 1. the reference line
-    if road["waypoints"] != waypoints:
-        waypoints = road["waypoints"]
-        line = reference_line(waypoints, world_model.loop,
-                              road["sample_distance"])
-
-    # 2. its point nearest to the car
-    nearest = min(range(len(line)), key=lambda i: math.dist(
-        line[i][:2], (car.x, car.y)))
-
-    # 3. the trajectory: from there,
-    # along the reference line, at
-    # TARGET_SPEED. A point is (x, y,
-    # speed, theta, kappa, s, t): s,
-    # meters from its first point; t,
-    # seconds from now
-    trajectory = []
-    s = 0.0
-    for k in range(POINTS):
-        i = nearest + k
-        if world_model.loop:
-            i = i % len(line)
-        elif i >= len(line):
-            break
-        x, y, theta, kappa, _ = line[i]
-        if trajectory:
-            s += math.dist(trajectory[-1][:2], (x, y))
-        t = s / TARGET_SPEED if TARGET_SPEED > 0 else 0.0
-        trajectory.append((x, y, TARGET_SPEED, theta, kappa, s, t))
-    return trajectory

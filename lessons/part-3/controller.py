@@ -5,23 +5,27 @@ import random
 # new random numbers on every run
 random.seed()
 
-# how many shaken copies of the
-# control sequence the driver
-# imagines, ten times a second
+# how many samples (noisy copies of
+# the control sequence) the
+# controller imagines, ten times a
+# second
 SAMPLES = 200
-# how hard each copy is shaken: up to
-# this much more or less pedal and wheel
+# how much noise each sample gets: up
+# to this much more or less pedal and
+# wheel
 NOISE = 0.5
-# whom the vote listens to: a copy's
-# vote halves for every TEMPERATURE
-# points of cost above the best copy
+# whom the weighted average listens
+# to: a sample's weight (its vote)
+# halves for every TEMPERATURE points
+# of cost above the best sample
 TEMPERATURE = 5
 
-# how far the driver thinks ahead,
+# how far ahead the controller
+# predicts,
 # in control steps of 0.1 seconds
 HORIZON = 12
 
-# what the driver cares about:
+# what the controller cares about:
 # staying on the planner path,
 WEIGHT_LINE = 2
 # driving at the right speed,
@@ -40,7 +44,8 @@ SAFE_DISTANCE = 2.9
 # the same, by 1 cm or by 2 m
 OBSTACLE_SCORE = "closer is worse"
 
-# the model: what the driver knows
+# the model: what the controller
+# knows
 # about the car
 MAX_STEER = 40   # degrees
 ENGINE = 12      # m/s faster per s
@@ -57,10 +62,10 @@ PREDICT_DT = 0.1
 # that assumes nothing.
 STRAIGHT_ON = [(0.0, 0.0)] * HORIZON
 controls = STRAIGHT_ON
-# the shaken copies (samples), and the
-# vote of each one
+# the samples, and the weight (vote)
+# of each one
 sampled_controls = []
-votes = []
+weights = []
 frame = 0
 
 
@@ -89,16 +94,12 @@ def cost(controls, car, trajectory):
         x, y, angle, speed = predict(
             x, y, angle, speed, pedal, wheel)
 
-        # how far from the nearest point; no
+        # the nearest point of the planner
+        # path, looked for from the last
+        # one on, and how far from it; no
         # left or right, it gets squared
+        nearest = nearest_point(trajectory, nearest, x, y)
         lateral_error = math.dist((x, y), trajectory[nearest][:2])
-        while nearest + 1 < len(trajectory):
-            next_point = trajectory[nearest + 1][:2]
-            next_error = math.dist((x, y), next_point)
-            if next_error > lateral_error:
-                break
-            nearest += 1
-            lateral_error = next_error
 
         speed_error = trajectory[nearest][2] - speed
 
@@ -116,58 +117,68 @@ def cost(controls, car, trajectory):
     return total
 
 
-def shake(controls):
-    # a copy of the controls: every pedal and
-    # wheel gets a random push, up to
-    # NOISE either way
-    copy = []
+def add_noise(controls):
+    # a sample: a copy of the controls,
+    # every pedal and wheel pushed at
+    # random, up to NOISE either way
+    sample = []
     for pedal, wheel in controls:
         pedal += random.uniform(-NOISE, NOISE)
         wheel += random.uniform(-NOISE, NOISE)
-        copy.append((limit(pedal), limit(wheel)))
-    return copy
+        sample.append((limit(pedal), limit(wheel)))
+    return sample
 
 
-def blend(sampled_controls, votes):
-    # the weighted average: each pedal and
-    # wheel of the new controls is the average
-    # over all copies, and each copy counts
-    # as much as its vote
-    total = sum(votes)
+def weighted_average(sampled_controls, weights):
+    # each pedal and wheel of the new
+    # controls is the average over all
+    # samples, and each sample counts as
+    # much as its weight
+    total = sum(weights)
     new_controls = []
     for i in range(HORIZON):
         pedal = 0.0
         wheel = 0.0
-        for vote, copy in zip(votes, sampled_controls):
-            pedal += vote * copy[i][0]
-            wheel += vote * copy[i][1]
+        for k in range(len(weights)):
+            weight = weights[k]
+            sample = sampled_controls[k]
+            pedal += weight * sample[i][0]
+            wheel += weight * sample[i][1]
         new_controls.append((pedal / total, wheel / total))
     return new_controls
 
 
 def mppi(controls, car, trajectory):
-    # 1. shake: many copies of the controls
+    # 1. sample (shake): SAMPLES noisy
+    # copies of the controls
     for i in range(SAMPLES):
-        sampled_controls.append(shake(controls))
-    # 2. taste: imagine each copy, and
-    # score it
-    costs = [cost(c, car, trajectory) for c in sampled_controls]
-    # 3. blend: the best copy gets a full
-    # vote, which halves for every
-    # TEMPERATURE points of cost above
-    # the best, and the weighted average
-    # of all copies is the new controls
+        sampled_controls.append(add_noise(controls))
+    # 2. cost (taste): imagine each
+    # sample, and score it
+    costs = []
+    for sample in sampled_controls:
+        costs.append(cost(sample, car, trajectory))
+    # 3. weighted average (blend): the
+    # best sample gets a full weight,
+    # which halves for every TEMPERATURE
+    # points of cost above the best; the
+    # weighted average of all samples is
+    # the new controls
     best = min(costs)
     for c in costs:
-        votes.append(0.5 ** ((c - best) / TEMPERATURE))
-    return blend(sampled_controls, votes)
+        weights.append(0.5 ** ((c - best) / TEMPERATURE))
+    return weighted_average(sampled_controls, weights)
 
 
 def effective_samples():
-    # how many copies really decide: 1 if
-    # one copy has all the vote, SAMPLES
-    # if they all count the same
-    return sum(votes) ** 2 / sum(v * v for v in votes)
+    # the effective sample size: how
+    # many samples really decide. 1 if
+    # one sample has all the weight,
+    # SAMPLES if they all count the same
+    squares = 0
+    for weight in weights:
+        squares += weight * weight
+    return sum(weights) ** 2 / squares
 
 
 def limit(value):
@@ -187,39 +198,67 @@ def draw(controls, car, width, color):
 
 
 def draw_samples(car):
-    # 40 of the copies, as thin blue lines:
-    # the bigger a copy's vote, the
-    # darker its line. 40 show the fan;
-    # all 200, drawn 60 times a second,
-    # would be more work than the vote
-    for copy, vote in zip(sampled_controls[:40], votes):
+    # 40 of the samples, as thin blue
+    # lines: the bigger a sample's
+    # weight, the darker its line. 40
+    # show the fan; all 200, drawn 60
+    # times a second, would be more work
+    # than the weighted average
+    for k in range(min(40, len(sampled_controls))):
+        sample = sampled_controls[k]
+        weight = weights[k]
         # no say at all: pale (0.25), but
-        # still there to see; a full vote:
-        # fully dark (1.0)
-        shade = 0.25 + 0.75 * vote
-        draw(copy, car, 0.05, f"rgba(30, 80, 220, {shade})")
+        # still there to see; a full
+        # weight: fully dark (1.0)
+        shade = 0.25 + 0.75 * weight
+        draw(sample, car, 0.05, f"rgba(30, 80, 220, {shade})")
+
+
+# ======================================
+# TOOLS: the Python behind the steps.
+# You can use these without reading
+# them.
+# ======================================
+
+def nearest_point(trajectory, start, x, y):
+    # the index of the planner path's
+    # point nearest to (x, y): from
+    # point `start`, walk on while the
+    # next point is no farther
+    nearest = start
+    distance = math.dist((x, y), trajectory[nearest][:2])
+    while nearest + 1 < len(trajectory):
+        next_distance = math.dist((x, y), trajectory[nearest + 1][:2])
+        if next_distance > distance:
+            break
+        nearest += 1
+        distance = next_distance
+    return nearest
 
 
 def controller(car, trajectory):
+    # global: controller() changes the
+    # controls and frame at the top,
+    # which last from call to call
     global controls, frame
     if not trajectory:
         return [0.0, 0.0]
 
     # SteerPy asks 60 times per second,
     # so one control step is 6 frames.
-    # The driver updates its controls on
-    # the first of them.
+    # The controller updates its
+    # controls on the first of them.
     if frame % 6 == 0:
         sampled_controls.clear()
-        votes.clear()
+        weights.clear()
         # start from the last controls, minus
         # the control step already driven. Its
         # last control step is repeated: the
-        # next shake will change it anyway
+        # next noise will change it anyway
         warm_start_controls = controls[1:] + controls[-1:]
         controls = mppi(warm_start_controls, car, trajectory)
         if frame % 60 == 0:
-            print(f"voters: {effective_samples():.0f} of {SAMPLES}")
+            print(f"effective samples: {effective_samples():.0f} of {SAMPLES}")
     frame += 1
 
     draw_samples(car)

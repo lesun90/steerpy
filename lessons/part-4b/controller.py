@@ -15,7 +15,7 @@ LOOKAHEAD = 4.0
 
 DT = 1 / 60  # seconds per step
 
-# what the driver remembers
+# what the controller remembers
 # the pile of "too slow" (for I)
 speed_error_sum = 0.0
 # the error one step ago (for D)
@@ -23,6 +23,9 @@ last_lateral_error = 0.0
 
 
 def speed_pid(car, target_speed):
+    # global: this function changes the
+    # speed_error_sum at the top, which
+    # lasts from call to call
     global speed_error_sum
     # how much too slow
     speed_error = target_speed - car.speed
@@ -56,6 +59,29 @@ def lateral_error(car, x, y):
     return math.cos(angle) * dy - math.sin(angle) * dx
 
 
+def aim_point(car, trajectory):
+    # the look-ahead point: the point of
+    # the planner path LOOKAHEAD meters
+    # on from the car
+    if len(trajectory) < 2:
+        return trajectory[0][:3]
+    pieces = pieces_of(trajectory)
+    # 1. the car's foot on the path: the
+    # piece where the path comes nearest
+    # to the car
+    nearest = nearest_piece(car, pieces)
+    # 2. from the foot, walk LOOKAHEAD
+    # meters along the path (or to its
+    # end, if it ends sooner)
+    return walk_along(car, pieces, nearest, LOOKAHEAD)
+
+
+# ======================================
+# TOOLS: the geometry behind
+# aim_point(). You can use these
+# without reading them.
+# ======================================
+
 def foot(car, a, b):
     # how far from point a to point b
     # (0 to 1) the spot nearest to the
@@ -74,18 +100,15 @@ def between(a, b, f):
     return tuple(a[k] + (b[k] - a[k]) * f for k in range(3))
 
 
-def aim_point(car, trajectory):
-    # the point of the planner path
-    # LOOKAHEAD meters on from the car
-    if len(trajectory) < 2:
-        return trajectory[0][:3]
-    # the path's pieces: from each point
-    # to the next
-    pieces = list(zip(trajectory, trajectory[1:]))
+def pieces_of(trajectory):
+    # the path's pieces: (point, next
+    # point) for each point but the last
+    return list(zip(trajectory, trajectory[1:]))
 
-    # 1. the car's foot on the path: the
-    # spot nearest to the car, on the
-    # piece where it is nearest
+
+def nearest_piece(car, pieces):
+    # the index of the piece that comes
+    # nearest to the car
     nearest = 0
     nearest_distance = None
     for i, (a, b) in enumerate(pieces):
@@ -93,20 +116,25 @@ def aim_point(car, trajectory):
         distance = math.dist(spot[:2], (car.x, car.y))
         if nearest_distance is None or distance < nearest_distance:
             nearest, nearest_distance = i, distance
+    return nearest
 
-    # 2. walk LOOKAHEAD meters along the
-    # path from there. The foot is part
-    # of the way along its piece, so
-    # the walk starts that far below 0
+
+def walk_along(car, pieces, nearest, length):
+    # the point `length` meters along the
+    # pieces from the car's foot on
+    # pieces[nearest]. The foot is part
+    # of the way along its piece, so the
+    # walk starts that far below 0. If
+    # the path ends sooner: its last
+    # point
     a, b = pieces[nearest]
     walked = -foot(car, a, b) * math.dist(a[:2], b[:2])
     for a, b in pieces[nearest:]:
         step = math.dist(a[:2], b[:2])
-        if step > 0 and walked + step >= LOOKAHEAD:
-            return between(a, b, (LOOKAHEAD - walked) / step)
+        if step > 0 and walked + step >= length:
+            return between(a, b, (length - walked) / step)
         walked += step
-    # the path ends sooner: its last point
-    return trajectory[-1][:3]
+    return pieces[-1][1][:3]
 
 
 def controller(car, trajectory):

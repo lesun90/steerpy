@@ -76,18 +76,31 @@ def between(a, b, f):
 
 def aim_point(car, trajectory):
     # the point of the planner path
-    # LOOKAHEAD meters on from the car:
-    # from the car's foot on the path
-    # (the spot of the path nearest to
-    # the car), then along the path
+    # LOOKAHEAD meters on from the car
     if len(trajectory) < 2:
         return trajectory[0][:3]
-    pairs = list(zip(trajectory, trajectory[1:]))
-    i = min(range(len(pairs)), key=lambda i: math.dist(
-        between(*pairs[i], foot(car, *pairs[i]))[:2], (car.x, car.y)))
-    a, b = pairs[i]
+    # the path's pieces: from each point
+    # to the next
+    pieces = list(zip(trajectory, trajectory[1:]))
+
+    # 1. the car's foot on the path: the
+    # spot nearest to the car, on the
+    # piece where it is nearest
+    nearest = 0
+    nearest_distance = None
+    for i, (a, b) in enumerate(pieces):
+        spot = between(a, b, foot(car, a, b))
+        distance = math.dist(spot[:2], (car.x, car.y))
+        if nearest_distance is None or distance < nearest_distance:
+            nearest, nearest_distance = i, distance
+
+    # 2. walk LOOKAHEAD meters along the
+    # path from there. The foot is part
+    # of the way along its piece, so
+    # the walk starts that far below 0
+    a, b = pieces[nearest]
     walked = -foot(car, a, b) * math.dist(a[:2], b[:2])
-    for a, b in pairs[i:]:
+    for a, b in pieces[nearest:]:
         step = math.dist(a[:2], b[:2])
         if step > 0 and walked + step >= LOOKAHEAD:
             return between(a, b, (LOOKAHEAD - walked) / step)

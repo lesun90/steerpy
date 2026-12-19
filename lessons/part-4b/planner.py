@@ -16,9 +16,11 @@ PATH_PLANNING_HORIZON = 50
 # where the car could be
 LAYERS = 3
 NODES_PER_LAYER = 5
-# how close to the road's edge a node
-# may put the car's side, in meters
-EDGE_ROOM = 1.0
+# the boundary buffer: how close to
+# the road's edge (its boundary) a
+# node may put the car's side, in
+# meters
+BOUNDARY_BUFFER = 1.0
 # the replan threshold: a new plan
 # goes on from the last one where the
 # car is, if the car is within
@@ -289,11 +291,11 @@ def sample_nodes(start, road_width, car):
     # meters ahead of the start. Each
     # has NODES_PER_LAYER nodes, spread
     # evenly across the road, as far out
-    # as EDGE_ROOM lets the car's side
-    # go. A path arrives at a node
+    # as BOUNDARY_BUFFER lets the car's
+    # side go. A path arrives at a node
     # straight along the road: slope
     # and bend 0
-    edge = road_width / 2 - car.width / 2 - EDGE_ROOM
+    edge = road_width / 2 - car.width / 2 - BOUNDARY_BUFFER
     gap = PATH_PLANNING_HORIZON / LAYERS
     layers = []
     for r in range(LAYERS):

@@ -2,6 +2,7 @@
 
 # controller.py
 # controller(car, trajectory) -> [accel_cmd, steer_cmd]
+# trajectory: the planner's points (x, y, speed, theta, kappa, s, t), see planner.py
 # steer_cmd convention: -1 left, +1 right
 #
 # Available state:

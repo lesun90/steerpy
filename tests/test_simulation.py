@@ -5,7 +5,7 @@ import math
 import unittest
 
 from core.simulation import default_source
-from tests.helpers import FIXTURES, PART1, STRAIGHT_ROAD, part1, simulate, state
+from tests.helpers import FIXTURES, NO_PLANNER, PART1, STRAIGHT_ROAD, part1, simulate, state
 
 GOLDEN = json.loads((FIXTURES / "golden_part1.json").read_text())
 
@@ -213,7 +213,7 @@ class WhatReadersSee(unittest.TestCase):
             "    drawLine([(0, 0)])",
             "    return [0, 0]",
         ])
-        sim = simulate({"world_config.py": STRAIGHT_ROAD, "controller.py": draw})
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "planner.py": NO_PLANNER, "controller.py": draw})
         sim.step()
         points = [line["points"] for line in sim.lines]
         self.assertEqual(points, [
@@ -233,7 +233,7 @@ class WhatReadersSee(unittest.TestCase):
             "    drawLine([(0, 0), (1, 1)])",
             "    return [0, 0]",
         ])
-        sim = simulate({"world_config.py": STRAIGHT_ROAD, "controller.py": draw})
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "planner.py": NO_PLANNER, "controller.py": draw})
         sim.step()
         # a panel's lines stay out of the top view, and each panel keeps its axes
         self.assertEqual([line["points"] for line in sim.lines], [[[0, 0], [1, 1]]])
@@ -251,7 +251,7 @@ class WhatReadersSee(unittest.TestCase):
             "        drawLine([(i, 0), (i, 1)], panel='SL')",
             "    return [0, 0]",
         ])
-        sim = simulate({"world_config.py": STRAIGHT_ROAD, "controller.py": draw})
+        sim = simulate({"world_config.py": STRAIGHT_ROAD, "planner.py": NO_PLANNER, "controller.py": draw})
         sim.step()
         lines = sim.panels["SL"]["lines"]
         self.assertEqual(len(lines), 500)

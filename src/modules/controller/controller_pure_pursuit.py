@@ -2,6 +2,7 @@
 
 # controller.py
 # controller(car, trajectory) -> [accel_cmd, steer_cmd]
+# trajectory: the planner's points (x, y, speed, theta, kappa, s, t), see planner.py
 # steer_cmd convention: -1 left, +1 right
 #
 # Available state:
@@ -36,7 +37,7 @@ def controller(car, trajectory):
             target = p
             break
 
-    tx, ty, target_speed = target
+    tx, ty, target_speed = target[:3]
     dx = tx - car.x
     dy = ty - car.y
     hdg = math.radians(car.angle)

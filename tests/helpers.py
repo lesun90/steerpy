@@ -8,6 +8,9 @@ FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 
 PART1 = {path.name: path.read_text(encoding="utf-8") for path in (FIXTURES / "part1").glob("*.py")}
 
+# a planner that plans nothing, for tests that must see only their own lines and logs
+NO_PLANNER = "def planner(car, world_model):\n    return []\n"
+
 STRAIGHT_ROAD = "waypoints = [(0, 0), (50, 0), (100, 0)]\nroad_width = 10.0\nloop = False\n"
 
 

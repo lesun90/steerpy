@@ -44,7 +44,7 @@ def steering_pid(car, trajectory, dt):
     global steer_integral, previous_steer_error
 
     lookahead_idx = min(LOOKAHEAD, len(trajectory) - 1)
-    target_x, target_y, _ = trajectory[lookahead_idx]
+    target_x, target_y, _ = trajectory[lookahead_idx][:3]
 
     heading_rad = math.radians(car.angle)
     heading_x = math.cos(heading_rad)
@@ -71,7 +71,7 @@ def controller(car, trajectory):
         return [0.0, 0.0]
 
     dt = 1.0 / 60.0
-    _, _, target_speed = trajectory[0]
+    _, _, target_speed = trajectory[0][:3]
 
     accel_cmd = speed_pid(target_speed, car.speed, dt)
     steer_cmd = steering_pid(car, trajectory, dt)

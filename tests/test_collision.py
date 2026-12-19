@@ -5,14 +5,14 @@ import unittest
 from core import collision
 from core.simulation import CAR_MODELS
 from core.geometry import rectangle
-from tests.helpers import simulate
+from tests.helpers import NO_PLANNER, simulate
 
 ROAD = "waypoints = [(0, 0), (200, 0)]\nroad_width = 10\nloop = False\n"
 
 
 def drive_into(obstacle, start="[0, 0, 0]", model="kinematic", log=None):
     world = ROAD + f"obstacles = [{obstacle}]\ncar_init = {start}\n"
-    sim = simulate({"world_config.py": world}, model=model)
+    sim = simulate({"world_config.py": world, "planner.py": NO_PLANNER}, model=model)
     if log is not None:
         sim.on_log = sim.car._on_log = log.append
     sim.manual = (1.0, 0.0)

@@ -59,8 +59,9 @@ def controller(car, trajectory):
         # no planner path: touch nothing
         return [0.0, 0.0]
 
-    # a point is (x, y, speed)
-    x, y, target_speed = trajectory[LOOKAHEAD]
+    # a point is (x, y, speed, ...):
+    # PID needs only the first three
+    x, y, target_speed = trajectory[LOOKAHEAD][:3]
     # show which point we aim at
     drawLine([(car.x, car.y), (x, y)], 0.2, "orange")
 

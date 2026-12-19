@@ -72,7 +72,7 @@ def cost(controls, car, trajectory):
     # drive the controls in the mind, and
     # add up everything that we do not like.
     # trajectory: the planner path,
-    # each (x, y, speed)
+    # each (x, y, speed, ...)
     x, y, speed = car.x, car.y, car.speed
     angle = math.radians(car.angle)
     total = 0.0

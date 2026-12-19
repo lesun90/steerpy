@@ -12,7 +12,8 @@ const VIEWS = {                    // seen from: degrees around the car, degrees
 };
 // from best to fastest: pixels per CSS pixel, and the size of the shadow picture
 const QUALITY = [[2, 2048], [1.25, 1024], [1, 1024], [0.75, 0], [0.5, 0]];
-const PLANNED_DOTS = 16;
+const PLANNED_POINTS = 400;         // of the planner's line, at most
+const PLANNED_HALF_M = 0.14;        // half the width of its strip on the ground
 const PUFFS = 36;
 const TRACK_POINTS = 300;
 const WHEEL_SIDE_M = 0.86, REAR_M = 1.4, MARK_M = 0.11;
@@ -37,7 +38,7 @@ export class Scene3D {
     this.sky = makeSky();
     this.car = makeCar();
     this.scene.add(this.sun, this.sun.target, this.sky, this.car.root);
-    this._addPlannedDots();
+    this._addPlannedStrip();
     this._addDust();
     this._addTracks();
 
@@ -96,6 +97,7 @@ export class Scene3D {
     this.heading = null;
     this.size = null;
     this.trailEnd = null;
+    this.plannedKey = null;
   }
 
   /** frame: where the car should appear, as {left, top, width, height} inside the canvas, in CSS pixels. */
@@ -109,7 +111,7 @@ export class Scene3D {
     }
     this.car.update(state, limits);
     this._placeCamera(state, frame, width, height);
-    this._placeDots(state);
+    this._placePlannedStrip(state);
     this._placeTracks(trail);
     this._placeDust(state, trail);
     this.renderer.render(this.scene, this.eye);
@@ -150,24 +152,41 @@ export class Scene3D {
     return mesh;
   }
 
-  // ---- the planner's line, as dots on the ground
+  // ---- the planner's line, as a strip on the ground
 
-  _addPlannedDots() {
-    this.dots = this._instances(new THREE.CircleGeometry(0.12, 12), new THREE.MeshBasicMaterial({ color: 0x1f2a2e }), PLANNED_DOTS);
+  _addPlannedStrip() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PLANNED_POINTS * 18), 3));
+    geometry.setDrawRange(0, 0);
+    const look = new THREE.MeshBasicMaterial({ color: 0x1f2a2e, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+    this.planned = new THREE.Mesh(geometry, look);
+    this.planned.frustumCulled = false;
+    this.scene.add(this.planned);
   }
 
-  _placeDots({ lines }) {
-    const points = lines.find(line => line.points[0].length > 2)?.points ?? [];
-    const matrix = new THREE.Matrix4();
-    let count = 0, last = null;
-    for (const [x, y] of points) {
-      if (count === PLANNED_DOTS) break;
-      if (last && Math.hypot(x - last[0], y - last[1]) < 1.6) continue;
-      last = [x, y];
-      this.dots.setMatrixAt(count++, matrix.makeTranslation(x, y, this.ground.height(x, y) + 0.09));
+  _placePlannedStrip({ lines }) {
+    const points = (lines.find(line => line.points[0].length > 2)?.points ?? []).slice(0, PLANNED_POINTS);
+    const key = points.length && `${points.length} ${points[0]} ${points.at(-1)}`;
+    if (this.plannedKey === key) return;          // the planner changes its line ten times a second
+    this.plannedKey = key;
+    // each point gets two edges, across the direction from the point before to the point after
+    const edges = points.map(([x, y], i) => {
+      const [x0, y0] = points[Math.max(0, i - 1)], [x1, y1] = points[Math.min(points.length - 1, i + 1)];
+      const length = Math.hypot(x1 - x0, y1 - y0) || 1;
+      const across = [-(y1 - y0) / length * PLANNED_HALF_M, (x1 - x0) / length * PLANNED_HALF_M];
+      return [-1, 1].map(side => {
+        const ex = x + side * across[0], ey = y + side * across[1];
+        return [ex, ey, this.ground.height(ex, ey) + 0.05];
+      });
+    });
+    const { position } = this.planned.geometry.attributes;
+    let at = 0;
+    for (let i = 1; i < edges.length; i++) {
+      const [a, b] = edges[i - 1], [c, d] = edges[i];
+      for (const [x, y, z] of [a, b, c, c, b, d]) position.setXYZ(at++, x, y, z);
     }
-    this.dots.count = count;
-    this.dots.instanceMatrix.needsUpdate = true;
+    this.planned.geometry.setDrawRange(0, at);
+    position.needsUpdate = true;
   }
 
   // ---- dust behind the rear wheels

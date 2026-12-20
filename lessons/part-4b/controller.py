@@ -3,9 +3,9 @@ import math
 
 # the pedal
 KP_SPEED = 0.1
-# (Part 1 had 0.02: with the pedal following
-# the plan by time, that kept the car below
-# TARGET_SPEED, at about 4.85 m/s)
+# KI_SPEED was 0.02 in Part 1. With the pedal
+# following the plan by time, 0.02 kept the
+# car below TARGET_SPEED, at about 4.85 m/s
 KI_SPEED = 0.05
 # the pedal follows the plan by time: the
 # speed the plan has SPEED_PREVIEW seconds on

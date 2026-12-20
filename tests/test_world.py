@@ -86,6 +86,16 @@ class Ground(unittest.TestCase):
         for x, y in terrain.road.path:
             self.assertEqual(terrain.height(x, y + 2.0), 0.0)
 
+    def test_side_roads_are_level_too(self):
+        road = part1().road
+        side = [(0, -80), (0, 80)]          # crosses the whole track
+        level, plain = Terrain(road, side_roads=[side]), Terrain(road)
+        hills = [y for y in range(-75, 76, 5) if plain.height(0, y) != 0.0]
+        self.assertTrue(hills, "the line runs over dunes without it")
+        for y in hills:
+            self.assertEqual(level.height(0, y), 0.0)
+            self.assertEqual(level.height(1.5, y), 0.0)
+
     def test_near_road_shortcut_gives_the_same_height(self):
         terrain = Terrain(part1().road, "bumpy")
         for x, y in terrain.road.path[::7]:

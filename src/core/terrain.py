@@ -37,11 +37,13 @@ def _smoothstep(low, high, value):
 
 
 class Terrain:
-    """Dunes away from the road. On bumpy ground, also a few bumps and rocks on and near the road."""
+    """Dunes away from the road. On bumpy ground, also a few bumps and rocks on and near the road.
+    side_roads: lines of (x, y) points, as wide as the road, which are level like it."""
 
-    def __init__(self, road, kind=SMOOTH):
+    def __init__(self, road, kind=SMOOTH, side_roads=()):
         self.road = road
         self.kind = kind
+        self.side_roads = [list(line) for line in side_roads]
         self.flat_half_width = road.width / 2.0 + DUNE_START_M
         self._features = {}
         self._field = None
@@ -161,13 +163,22 @@ class Terrain:
             + (values[k + columns] * (1 - a) + values[k + columns + 1] * a) * b
         )
 
+    def _level_points(self):
+        """The path, and the side roads with a point about every FIELD_CELL_M."""
+        points = list(self.road.path)
+        for line in self.side_roads:
+            for (ax, ay), (bx, by) in zip(line, line[1:]):
+                count = max(1, math.ceil(math.dist((ax, ay), (bx, by)) / FIELD_CELL_M))
+                points += [(ax + (bx - ax) * k / count, ay + (by - ay) * k / count) for k in range(count + 1)]
+        return points
+
     def _build_field(self):
-        """Distance to the path on a coarse grid.
+        """Distance to the path (or a side road) on a coarse grid.
 
         Each cell learns its nearest path point from its neighbours in two sweeps. Checking
         every cell against every path point would take seconds.
         """
-        path = self.road.path
+        path = self._level_points()
         x0, y0, x1, y1 = self._bounds()
         cell = max(FIELD_CELL_M, max(x1 - x0, y1 - y0) / MAX_CELLS)
         columns = int((x1 - x0) / cell) + 2
@@ -178,6 +189,8 @@ class Terrain:
         for point in path:
             i = int((point[0] - x0) / cell + 0.5)
             j = int((point[1] - y0) / cell + 0.5)
+            if not (0 <= i < columns and 0 <= j < rows):
+                continue        # a side road goes on past the ground
             d2 = (x0 + i * cell - point[0]) ** 2 + (y0 + j * cell - point[1]) ** 2
             k = j * columns + i
             if d2 < best[k]:

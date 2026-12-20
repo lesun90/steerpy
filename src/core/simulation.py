@@ -275,7 +275,7 @@ class Simulation:
         )
         path = self.world_model.road_data["path"]
         self.road = Road(path, config.road_width, config.loop, self.world_model.obstacles)
-        self.terrain = Terrain(self.road, config.terrain)
+        self.terrain = Terrain(self.road, config.terrain, config.side_roads)
         self.obstacle_type = config.obstacle_type
         self.crosswalks = config.crosswalks
         self.side_roads = config.side_roads

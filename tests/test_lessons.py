@@ -182,12 +182,12 @@ class LessonTest(unittest.TestCase):
     def test_part_4b_stops_for_the_pedestrians(self):
         sim = suggestion("part-4b", 1)        # SCENE = "CROSSING"
         stopped = 0.0
-        for _ in range(28 * 60):
+        for _ in range(32 * 60):
             sim.step()
             if abs(sim.car.speed) < 0.1:
                 stopped += 1 / 60
         self.assertIsNone(sim.last_contact)
-        self.assertGreater(stopped, 3, "waits for them")
+        self.assertGreater(stopped, 5, "stands still while they are in the lane")
         self.assertLess(sim.car.x, -5, "and goes on once they are across")
 
     def test_part_4b_suggestions_do_what_they_say(self):

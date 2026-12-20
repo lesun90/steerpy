@@ -3,7 +3,13 @@ import math
 
 # the pedal
 KP_SPEED = 0.1
-KI_SPEED = 0.02
+# (Part 1 had 0.02: following a plan by time,
+# the pile must catch up sooner)
+KI_SPEED = 0.05
+# the pedal follows the plan by time: the
+# speed the plan has SPEED_PREVIEW seconds on
+# from where the car is on it
+SPEED_PREVIEW = 0.5
 
 # the wheel
 KP_STEER = 0.5
@@ -80,6 +86,48 @@ def aim_point(car, trajectory):
 # can use these without reading them.
 # ======================================
 
+def plan_ahead(car, trajectory, preview):
+    # (speed, acceleration) of the plan
+    # `preview` seconds after the time at the
+    # car's foot on it. A point is (x, y,
+    # speed, theta, kappa, s, t); t is
+    # math.inf where the plan stands still
+    if len(trajectory) < 2:
+        return trajectory[0][2], 0.0
+    pieces = pieces_of(trajectory)
+    nearest = nearest_piece(car, pieces)
+    a, b = pieces[nearest]
+    t_aim = time_between(a, b, foot(car, a, b)) + preview
+    for a, b in pieces[nearest:]:
+        if b[6] >= t_aim:
+            return speed_and_accel_between(a, b, t_aim)
+    # past the plan's end: on at its last
+    # speed
+    return trajectory[-1][2], 0.0
+
+
+def time_between(a, b, f):
+    # the plan's time f of the way from point
+    # a to point b. If it stands still at b:
+    # the time at a
+    if math.isinf(b[6]):
+        return a[6]
+    return a[6] + (b[6] - a[6]) * f
+
+
+def speed_and_accel_between(a, b, t):
+    # the speed at time t between points a
+    # and b, and the acceleration there (the
+    # speed change over the time between
+    # them). If it stands still at b: b's
+    # speed
+    if math.isinf(b[6]) or b[6] <= a[6]:
+        return b[2], 0.0
+    f = min(1.0, max(0.0, (t - a[6]) / (b[6] - a[6])))
+    accel = (b[2] - a[2]) / (b[6] - a[6])
+    return a[2] + (b[2] - a[2]) * f, accel
+
+
 def foot(car, a, b):
     # how far from point a to point b
     # (0 to 1) the spot nearest to the car is
@@ -138,11 +186,22 @@ def controller(car, trajectory):
         # no planner path: touch nothing
         return [0.0, 0.0]
 
-    # a point is (x, y, speed, ...):
-    # PID needs only the first three
-    x, y, target_speed = aim_point(car, trajectory)
+    # the wheel: aim at the point LOOKAHEAD
+    # meters on, as in Part 1
+    x, y = aim_point(car, trajectory)[:2]
     # show which point we aim at
     drawLine([(car.x, car.y), (x, y)], 0.2, "orange")
 
-    return [speed_pid(car, target_speed),
-            steering_pid(car, x, y)]
+    # the pedal: follow the plan by time.
+    # What the plan asks SPEED_PREVIEW
+    # seconds on: its speed, for the PID, and
+    # how hard it speeds up or brakes, pushed
+    # straight to the pedal (feedforward)
+    target_speed, target_accel = plan_ahead(car, trajectory, SPEED_PREVIEW)
+    pedal = speed_pid(car, target_speed) + target_accel / car.max_accel
+    # standing still, the brake holds the
+    # car: it never pushes it backwards
+    if car.speed <= 0 and pedal < 0:
+        pedal = 0.0
+
+    return [pedal, steering_pid(car, x, y)]

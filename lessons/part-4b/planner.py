@@ -56,48 +56,45 @@ SPEED_PLANNER = True
 # profile has a point every TIME_STEP seconds
 SPEED_HORIZON = 7.0
 TIME_STEP = 0.25
-# the speed profiles it samples, three kinds.
-# Cruise: speed up or slow down, at
-# CRUISE_ACCEL m/s per second, to a cruise
-# speed, then hold it. One cruise speed every
-# CRUISE_SPEED_STEP m/s, from 0 to
-# TARGET_SPEED
-CRUISE_ACCEL = 2.0
-CRUISE_SPEED_STEP = 1.0
-# Stop: brake evenly, to stand still at a
-# stop point. One stop point every STOP_STEP
-# meters along the path, out to STOP_RANGE;
-# none that needs braking harder than
-# MAX_BRAKE (m/s per second)
-STOP_STEP = 2.0
-STOP_RANGE = 20
+# the speed profiles it samples, in layers of
+# time: one layer at each time t in
+# TIME_LAYERS (seconds). In each layer,
+# cruises: at time t the car has speed a, for
+# SPEED_NODES speeds a, evenly from 0 to
+# TARGET_SPEED (for 5 m/s: 0, 1, 2, 3, 4, 5).
+# And stops: at time t the car stands still
+# at s, for STOP_NODES places s, out to where
+# an even stop from TARGET_SPEED ends. Plus
+# one hard brake, at MAX_BRAKE
+TIME_LAYERS = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+SPEED_NODES = 6
+STOP_NODES = 5
+# how hard the car may speed up and brake
+# (m/s per second): a profile beyond is left
+# out
+MAX_ACCEL = 2.0
 MAX_BRAKE = 4.0
-# Follow: one for each car ahead, a cruise at
-# the speed that ends the plan just the gap
-# (below) behind it
 
 # the gap behind a moving obstacle:
 # STOP_GAP meters, and TIME_GAP more seconds
 # at the car's own speed
 STOP_GAP = 3.0
 TIME_GAP = 2.0
-# a pedestrian may stop or turn back at any
-# moment: once on the path, a pedestrian's
-# region lasts until the pedestrian has
-# walked off it. False: trust the guess
-PEDESTRIAN_MAY_STOP = True
 
-# what a speed profile pays, every second.
-# Speed: being off TARGET_SPEED
-# (m/s, squared)
+# what a speed profile pays. Distance:
+# every meter it falls short of driving
+# TARGET_SPEED all the way
+WEIGHT_DISTANCE = 2
+# target speed: how far below TARGET_SPEED
+# (m/s, squared), every second
 WEIGHT_SPEED = 1
-# acceleration: speeding up or braking (m/s
-# per second, squared)
-WEIGHT_ACCEL = 2
-# gap: every meter inside the gap; and
-# HIT_COST, above, for being inside a region,
-# where the car would touch
-WEIGHT_GAP = 20
+# comfort: speeding up or braking (m/s per
+# second, squared), every second
+WEIGHT_COMFORT = 2
+# safety: every meter inside the gap, every
+# second; and HIT_COST, above, for being
+# inside a region, where the car would touch
+WEIGHT_SAFETY = 20
 
 # ---- the shapes of the planner's data ----
 
@@ -140,19 +137,15 @@ Way = namedtuple("Way", "cost joins")
 
 # A point of a speed profile: t seconds from
 # now, the car is s meters along the path, at
-# this speed (m/s)
-SpeedPoint = namedtuple("SpeedPoint", "t s speed")
+# this speed (m/s) and acceleration
+# (m/s per second)
+SpeedPoint = namedtuple("SpeedPoint", "t s speed accel")
 
 # A stretch of the path, from s_from to s_to
 # (m): where a moving obstacle blocks it at
 # one moment
 Stretch = namedtuple("Stretch", "s_from s_to")
 
-# A region of the ST graph: a moving
-# obstacle's kind ("car", "pedestrian"), and
-# the Stretch it blocks at each time of a
-# speed profile (None while off the path)
-Region = namedtuple("Region", "kind stretches")
 
 # A speed plan: a speed profile (a list of
 # SpeedPoints), what it costs in all, and
@@ -478,9 +471,9 @@ def speed_planner(car, world_model, reference_line, path_profile):
     # choose from. Without the speed planner:
     # only TARGET_SPEED, all the way
     if SPEED_PLANNER:
-        profiles = sample_speed_profiles(start_speed, regions)
+        profiles = sample_speed_profiles(start_speed)
     else:
-        profiles = [cruise_profile(TARGET_SPEED, TARGET_SPEED)]
+        profiles = [cruise_profile(TARGET_SPEED, 1.0, TARGET_SPEED)]
 
     # 2c. score: what each profile pays
     plans = []
@@ -509,154 +502,145 @@ def regions_on_path(world_model, reference_line, path_profile, car):
         stretches = []
         for t in profile_times():
             future = predict(mover, reference_line, t)
-            stretches.append(stretch_on_path(future, path_profile, car))
-        # a pedestrian may stop or turn back
-        # at any moment: once on the path,
-        # the region lasts until the
-        # pedestrian has walked off it
-        if mover["kind"] == "pedestrian" and PEDESTRIAN_MAY_STOP:
-            stretches = held_on(stretches)
-        regions.append(Region(mover["kind"], stretches))
+            stretches.append(stretch_on_path(future, path_profile, car,
+                                             world_model))
+        regions.append(stretches)
     return regions
 
 
 def predict(mover, reference_line, t):
     # where a moving obstacle will be in t
-    # seconds, as a guess: on at its speed
-    # now. A car keeps to its lane, along the
-    # road; a pedestrian walks on in a
-    # straight line. Real cars have a
+    # seconds, as a guess. A car drives on at
+    # its speed now, in its lane, along the
+    # road. A pedestrian stays where they
+    # are:
+    # in the lane, they block the path until
+    # they step out of it. Real cars have a
     # prediction module for this
-    distance = mover["speed"] * t
     if mover["kind"] == "car":
+        distance = mover["speed"] * t
         return moved_along_road(mover, reference_line, distance)
-    return moved_straight(mover, distance)
+    return mover
 
 
-def stretch_on_path(obstacle, path_profile, car):
+def stretch_on_path(obstacle, path_profile, car, world_model):
     # the Stretch of path an obstacle blocks:
     # where its Box is along the path, longer
     # by half the car at each end (s is the
-    # car's middle). Only if it comes closer
-    # than SAFE_GAP to the car's side, and is
-    # ahead; else None
+    # car's middle). Only if it is in the
+    # lane, and ahead; else None
     box = box_in_sl(obstacle, path_profile)
-    reach = car.width / 2 + SAFE_GAP
-    on_path = box.l_from < reach and box.l_to > -reach
+    lane = world_model.road_data["width"] / 2
+    in_lane = box.l_from < lane and box.l_to > -lane
     ahead = box.s_to > 0 and box.s_from < path_profile[-1][4]
-    if not (on_path and ahead):
+    if not (in_lane and ahead):
         return None
     return Stretch(box.s_from - car.length / 2, box.s_to + car.length / 2)
 
 
 # 2b. sample the speed profiles
 
-def sample_speed_profiles(start_speed, regions):
+def sample_speed_profiles(start_speed):
     # the speed profiles to choose from, all
-    # from the car's speed now
-    profiles = []
-    # cruise: one to every cruise speed, from
-    # 0 (stand still) to TARGET_SPEED
-    for k in range(round(TARGET_SPEED / CRUISE_SPEED_STEP) + 1):
-        profiles.append(cruise_profile(start_speed, k * CRUISE_SPEED_STEP))
-    # stop: one to every stop point the car
-    # can brake for
-    for k in range(1, round(STOP_RANGE / STOP_STEP) + 1):
-        profile = stop_profile(start_speed, k * STOP_STEP)
-        if profile is not None:
-            profiles.append(profile)
-    # follow: one for each car ahead on the
-    # path (a pedestrian, the car yields to)
-    for region in regions:
-        if region.kind == "car" and region.stretches[-1] is not None:
-            profiles.append(follow_profile(start_speed, region))
-    return profiles
+    # from the car's speed now: in each time
+    # layer, a cruise to every speed node and
+    # a stop at every stop node; and a hard
+    # brake. Then only those within the car's
+    # limits
+    profiles = [hard_brake_profile(start_speed)]
+    for t in TIME_LAYERS:
+        for k in range(SPEED_NODES):
+            a = TARGET_SPEED * k / (SPEED_NODES - 1)
+            profiles.append(cruise_profile(start_speed, t, a))
+        for k in range(STOP_NODES):
+            s = start_speed / 2 * t * k / (STOP_NODES - 1)
+            profiles.append(stop_profile(start_speed, t, s))
+    feasible = []
+    for profile in profiles:
+        if within_limits(profile, start_speed):
+            feasible.append(profile)
+    return feasible
 
 
-def cruise_profile(start_speed, cruise_speed):
-    # speed up or slow down evenly, at
-    # CRUISE_ACCEL, to cruise_speed, then
-    # hold it
-    if cruise_speed > start_speed:
-        accel = CRUISE_ACCEL
-    else:
-        accel = -CRUISE_ACCEL
-    return even_speed_change(start_speed, accel, cruise_speed)
+def cruise_profile(start_speed, t, a):
+    # at time t at speed a, then on at a.
+    # Smooth: a polynomial of degree 5
+    # (quintic) in time, its speed changing
+    # gently at both ends. That puts it at s
+    # = (start_speed + a) / 2 * t at time t
+    s = (start_speed + a) / 2 * t
+    return quintic_profile(start_speed, s, a, t)
 
 
-def stop_profile(start_speed, stop_s):
-    # brake evenly, just hard enough to stand
-    # still at stop_s. From speed v, braking
-    # at b stops in v * v / (2 * b) meters,
-    # so b = v * v / (2 * stop_s), and takes
-    # v / b seconds. None if that is harder
-    # than MAX_BRAKE, or if the car would not
-    # stand within SPEED_HORIZON: that is a
-    # slow roll, not a stop. A car that
-    # stands already has nothing to brake:
-    # cruise at 0 is its stop
-    brake = start_speed ** 2 / (2 * stop_s)
-    if brake == 0 or brake > MAX_BRAKE:
-        return None
-    if start_speed / brake > SPEED_HORIZON:
-        return None
-    return even_speed_change(start_speed, -brake, 0.0)
+def stop_profile(start_speed, t, s):
+    # at time t, standing still at s, then
+    # stay (quintic too)
+    return quintic_profile(start_speed, s, 0.0, t)
 
 
-def follow_profile(start_speed, region):
-    # cruise at the one speed v that ends the
-    # plan just the gap behind the car ahead.
-    # In SPEED_HORIZON seconds, the car has
-    # gone about v * SPEED_HORIZON meters;
-    # the gap wants it STOP_GAP + TIME_GAP *
-    # v meters before the region, which by
-    # then starts at s_from. Both meet when v
-    # = (s_from - STOP_GAP) / (SPEED_HORIZON
-    # + TIME_GAP). Far behind, v is faster
-    # than the car ahead and the car catches
-    # up; too close, slower, and it drops
-    # back
-    s_from = region.stretches[-1].s_from
-    speed = (s_from - STOP_GAP) / (SPEED_HORIZON + TIME_GAP)
-    speed = min(TARGET_SPEED, max(0.0, speed))
-    return cruise_profile(start_speed, speed)
+def hard_brake_profile(start_speed):
+    # brake at MAX_BRAKE until standing: the
+    # way out when nothing else is safe
+    return hardest_brake(start_speed)
+
+
+def within_limits(profile, start_speed):
+    # never backwards, never faster than
+    # TARGET_SPEED (the speed limit; or the
+    # car's speed now, if it is above), and
+    # never harder than MAX_ACCEL or
+    # MAX_BRAKE
+    top = max(TARGET_SPEED, start_speed)
+    for point in profile:
+        if point.speed < -0.01 or point.speed > top + 0.01:
+            return False
+        if point.accel > MAX_ACCEL + 0.01 or point.accel < -MAX_BRAKE - 0.01:
+            return False
+    return True
 
 
 # 2c. score a profile
 
 def score_profile(profile, regions):
-    # what a speed profile pays: the three
-    # costs below at each of its points,
-    # times TIME_STEP. The regions' part is
-    # kept on its own too: the page colors
-    # the profile by it
-    cost = 0.0
-    region_cost = 0.0
+    # what a speed profile pays: the four
+    # costs below. The safety part is kept on
+    # its own too: the page colors the
+    # profile by it
+    distance = distance_cost(profile[-1].s)
+    speed = 0.0
+    comfort = 0.0
+    safety = 0.0
     for k in range(1, len(profile)):
         point = profile[k]
-        accel = (point.speed - profile[k - 1].speed) / TIME_STEP
-        cost += (speed_cost(point.speed) + accel_cost(accel)) * TIME_STEP
+        speed += speed_cost(point.speed) * TIME_STEP
+        comfort += comfort_cost(point.accel) * TIME_STEP
         for region in regions:
-            stretch = region.stretches[k]
-            if stretch is not None:
-                region_cost += gap_cost(point.s, point.speed,
-                                        stretch) * TIME_STEP
-    return SpeedPlan(cost + region_cost, region_cost, profile)
+            if region[k] is not None:
+                safety += safety_cost(point.s, point.speed,
+                                      region[k]) * TIME_STEP
+    return SpeedPlan(distance + speed + comfort + safety, safety, profile)
 
 
-# the three costs, for one point of a speed
-# profile: their weights are the knobs at the
-# top
+# the four costs: their weights are the knobs
+# at the top
+
+def distance_cost(s_end):
+    # meters off where TARGET_SPEED all the
+    # way gets: short of it, or past it
+    full = TARGET_SPEED * SPEED_HORIZON
+    return WEIGHT_DISTANCE * abs(full - s_end)
+
 
 def speed_cost(speed):
-    return WEIGHT_SPEED * (TARGET_SPEED - speed) ** 2
+    # how far below TARGET_SPEED
+    return WEIGHT_SPEED * max(0.0, TARGET_SPEED - speed) ** 2
 
 
-def accel_cost(accel):
-    return WEIGHT_ACCEL * accel ** 2
+def comfort_cost(accel):
+    return WEIGHT_COMFORT * accel ** 2
 
 
-def gap_cost(s, speed, stretch):
+def safety_cost(s, speed, stretch):
     # the car at s, at this speed, and the
     # Stretch a region blocks: inside it,
     # HIT_COST, and more the faster (when no
@@ -673,7 +657,7 @@ def gap_cost(s, speed, stretch):
     else:
         room = s - stretch.s_to
         wanted = STOP_GAP
-    return WEIGHT_GAP * max(0.0, wanted - room)
+    return WEIGHT_SAFETY * max(0.0, wanted - room)
 
 
 # ======================================
@@ -874,42 +858,51 @@ def profile_times():
     return [k * TIME_STEP for k in range(steps + 1)]
 
 
-def even_speed_change(start_speed, accel, end_speed):
-    # a speed profile, as SpeedPoints: from
-    # start_speed, the speed changes by accel
-    # every second until it is end_speed,
-    # then holds. Before the change ends, s
-    # grows by the average speed so far;
-    # after it, by end_speed
-    change_time = (end_speed - start_speed) / accel
-    change_s = (start_speed + end_speed) / 2 * change_time
+def quintic_profile(start_speed, end_s, end_speed, end_time):
+    # a speed profile from s 0 at start_speed
+    # (acceleration 0) to end_s at end_speed
+    # with acceleration 0 at end_time: s(t) =
+    # c0 + c1 t + ... + c5 t^5, the
+    # coefficients from those six conditions
+    T = end_time
+    h = end_s - start_speed * T
+    v = end_speed - start_speed
+    c3 = (10 * h - 4 * v * T) / T ** 3
+    c4 = (-15 * h + 7 * v * T) / T ** 4
+    c5 = (6 * h - 3 * v * T) / T ** 5
+    return polynomial_profile([0.0, start_speed, 0.0, c3, c4, c5], T)
+
+
+def polynomial_profile(c, end_time):
+    # SpeedPoints of s(t) = c[0] + c[1] t +
+    # ... + c[5] t^5 up to end_time, and
+    # after it on at the end speed
     profile = []
     for t in profile_times():
-        if t < change_time:
-            speed = start_speed + accel * t
-            s = (start_speed + speed) / 2 * t
-        else:
-            speed = end_speed
-            s = change_s + end_speed * (t - change_time)
-        profile.append(SpeedPoint(t, s, speed))
+        u = min(t, end_time)
+        s = c[0] + u * (c[1] + u * (c[2] + u * (c[3] + u * (c[4] + u * c[5]))))
+        speed = c[1] + u * (2 * c[2] + u * (3 * c[3] + u * (4 * c[4]
+                                                           + u * 5 * c[5])))
+        accel = 2 * c[2] + u * (6 * c[3] + u * (12 * c[4] + u * 20 * c[5]))
+        if t > end_time:
+            s += speed * (t - end_time)
+            accel = 0.0
+        profile.append(SpeedPoint(t, s, speed, accel))
     return profile
 
 
-def held_on(stretches):
-    # a region that never shrinks: at each
-    # time, its Stretch also covers every
-    # Stretch before it
-    held = []
-    for stretch in stretches:
-        before = held[-1] if held else None
-        if before is not None:
-            if stretch is None:
-                stretch = before
-            else:
-                stretch = Stretch(min(stretch.s_from, before.s_from),
-                                  max(stretch.s_to, before.s_to))
-        held.append(stretch)
-    return held
+def hardest_brake(start_speed):
+    # SpeedPoints: brake at MAX_BRAKE until
+    # standing
+    profile = []
+    stop_time = start_speed / MAX_BRAKE
+    for t in profile_times():
+        u = min(t, stop_time)
+        speed = start_speed - MAX_BRAKE * u
+        s = (start_speed + speed) / 2 * u
+        accel = -MAX_BRAKE if t < stop_time else 0.0
+        profile.append(SpeedPoint(t, s, speed, accel))
+    return profile
 
 
 def speed_and_time_at(speed_profile, s):
@@ -1006,15 +999,6 @@ def moved_along_road(mover, reference_line, distance):
     road = road_point_at(reference_line, s + distance)
     x, y, theta, _ = to_xy(road, l, 0, 0)
     return {**mover, "x": x, "y": y, "heading_deg": math.degrees(theta)}
-
-
-def moved_straight(mover, distance):
-    # a moving obstacle, `distance` meters on
-    # the way it heads. A copy of its dict
-    angle = math.radians(mover["heading_deg"])
-    return {**mover,
-            "x": mover["x"] + distance * math.cos(angle),
-            "y": mover["y"] + distance * math.sin(angle)}
 
 
 def corners_of(obstacle):
@@ -1251,13 +1235,13 @@ def draw_st(regions, plans, best):
     # and outlined; and the chosen profile,
     # on top
     for plan in plans:
-        color = join_color(plan.region_cost, 0.3, WEIGHT_GAP * STOP_GAP)
+        color = join_color(plan.region_cost, 0.3, 3 * WEIGHT_SAFETY)
         drawLine([(p.t, p.s) for p in plan.profile], 0.05, color,
                  panel="ST", axes=("t", "s"))
     times = profile_times()
     for region in regions:
         lower, upper = [], []
-        for t, stretch in zip(times, region.stretches):
+        for t, stretch in zip(times, region):
             if stretch is None:
                 continue
             lower.append((t, stretch.s_from))

@@ -52,23 +52,19 @@ FOLLOW = [
 ]
 
 # three pedestrians crossing the road at x =
-# 0, from the car's right, one after another,
-# at about 1 m/s. They set off when the car
-# comes within CROSSING_TRIGGER meters of
-# them
-CROSSING_TRIGGER = 20
+# 0, from the car's right, one after
+# another, at WALK_SPEED m/s. They walk from
+# the start of the run, from far enough off
+# the road that they reach it about when the
+# car does
+WALK_SPEED = 1.0
 CROSSING = [
-    {"kind": "pedestrian", "speed": 1.0,
-     "route": [(0, 41), (0, 29)],
-     "trigger_m": CROSSING_TRIGGER},
-    {"kind": "pedestrian", "speed": 0.9,
-     "route": [(1.2, 42), (1.2, 29)],
-     "trigger_m": CROSSING_TRIGGER,
-     "start_s": 1.5},
-    {"kind": "pedestrian", "speed": 1.1,
-     "route": [(-1, 43.5), (-1, 29)],
-     "trigger_m": CROSSING_TRIGGER,
-     "start_s": 3},
+    {"kind": "pedestrian", "speed": WALK_SPEED,
+     "route": [(0, 50), (0, 29)]},
+    {"kind": "pedestrian", "speed": WALK_SPEED,
+     "route": [(1.2, 53), (1.2, 29)]},
+    {"kind": "pedestrian", "speed": WALK_SPEED,
+     "route": [(-1, 55.5), (-1, 29)]},
 ]
 
 if SCENE == "FOLLOW":

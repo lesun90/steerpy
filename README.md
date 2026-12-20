@@ -82,6 +82,8 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 
 `Ctrl+S` saves your code in this browser, and a track you choose is saved at once. In a lesson, `Run` saves too. `Reset all` puts back the original code, path and settings.
 
+`Ctrl+F` in the editor (or the magnifier above it) searches the open file: `Enter` goes to the next match, `Shift+Enter` to the one before, `Escape` closes the box. Selected text is also marked wherever else it is in the file.
+
 ## Files and What They Do
 
 `planner.py`, `controller.py` and `world_config.py` have tabs. The others are under `More`.

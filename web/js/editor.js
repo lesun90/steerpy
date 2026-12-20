@@ -3,6 +3,7 @@
 import { $ } from './dom.js';
 import { log } from './console.js';
 import { READER_FILES } from './reader-files.js';
+import { initFind, openFind } from './find.js';
 
 const VERSION = '5.65.20';
 const BASES = [`assets/vendor/codemirror/${VERSION}/`, `https://cdn.jsdelivr.net/npm/codemirror@${VERSION}/`];
@@ -11,6 +12,8 @@ const ADDONS = [
   'addon/edit/matchbrackets.min.js',
   'addon/edit/closebrackets.min.js',
   'addon/selection/active-line.min.js',
+  'addon/search/searchcursor.min.js',      // for the search box, in find.js
+  'addon/search/match-highlighter.min.js',
 ];
 
 const texts = {};        // file name -> code, used until and unless CodeMirror is there
@@ -81,15 +84,18 @@ export async function initEditor(onChange) {
     matchBrackets: true,
     autoCloseBrackets: true,
     styleActiveLine: true,
+    // the selected text, where else it is in the file
+    highlightSelectionMatches: { minChars: 2, showToken: false, annotateScrollbar: false },
     viewportMargin: 30,
     readOnly: enabled ? false : 'nocursor',
     // Tab indents; Escape then Tab leaves the editor, so the keyboard is not trapped
-    extraKeys: { Esc: editor => editor.getInputField().blur() },
+    extraKeys: { Esc: editor => editor.getInputField().blur(), 'Ctrl-F': openFind, 'Cmd-F': openFind },
   });
   mirror.swapDoc(documents[active]);
   mirror.getInputField().setAttribute('aria-label', 'Code editor');
   mirror.on('change', (_, { origin }) => { if (origin !== 'setValue') changed(); });
   $('lineNumbers').hidden = true;
+  initFind(mirror);
   new ResizeObserver(() => mirror.refresh()).observe($('editor'));
 }
 

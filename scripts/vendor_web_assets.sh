@@ -20,6 +20,7 @@ mkdir -p "$ASSET_DIR/codemirror/$CM_VER/lib"
 mkdir -p "$ASSET_DIR/codemirror/$CM_VER/mode/python"
 mkdir -p "$ASSET_DIR/codemirror/$CM_VER/addon/edit"
 mkdir -p "$ASSET_DIR/codemirror/$CM_VER/addon/selection"
+mkdir -p "$ASSET_DIR/codemirror/$CM_VER/addon/search"
 mkdir -p "$ASSET_DIR/pyodide/v$PY_VER/full"
 
 fetch() {
@@ -48,6 +49,10 @@ fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/addon/edit/closebrackets.
   "$ASSET_DIR/codemirror/$CM_VER/addon/edit/closebrackets.min.js"
 fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/addon/selection/active-line.min.js" \
   "$ASSET_DIR/codemirror/$CM_VER/addon/selection/active-line.min.js"
+fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/addon/search/searchcursor.min.js" \
+  "$ASSET_DIR/codemirror/$CM_VER/addon/search/searchcursor.min.js"
+fetch "https://cdn.jsdelivr.net/npm/codemirror@$CM_VER/addon/search/match-highlighter.min.js" \
+  "$ASSET_DIR/codemirror/$CM_VER/addon/search/match-highlighter.min.js"
 
 # Pyodide full runtime
 PY_ARCHIVE="$TMP_DIR/pyodide-$PY_VER.tar.bz2"

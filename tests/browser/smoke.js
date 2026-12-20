@@ -316,6 +316,66 @@ const flows = {
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
   },
 
+  /** Selected text is marked where else it is; Ctrl+F searches the open file. */
+  async find(reader) {
+    const { page } = reader;
+    const { keyboard } = page;
+    const shown = () => page.$$eval('.search-match', marks => marks.length);
+    const count = () => reader.text('searchCount');
+    await reader.without3D();
+    await reader.open();
+    await page.evaluate(() => window.steerpy.editor.openFile('controller.py'));
+    const places = (await reader.code('controller.py')).split('accel_cmd').length - 1;
+    assert.ok(places >= 3, 'accel_cmd is in controller.py more than twice');
+
+    // select one accel_cmd: the others are marked too
+    await page.focus('#editor .CodeMirror textarea');
+    await page.evaluate(() => {
+      const mirror = document.querySelector('.CodeMirror').CodeMirror;
+      const cursor = mirror.getSearchCursor('accel_cmd');
+      cursor.findNext();
+      mirror.setSelection(cursor.from(), cursor.to());
+    });
+    await reader.until(places => document.querySelectorAll('.cm-matchhighlight').length >= places, 5000, places);
+
+    // Ctrl+F starts from the selected text; Enter and Shift+Enter go around
+    await reader.press('Control', 'f');
+    assert.equal(await reader.hidden('search'), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'searchText');
+    assert.equal(await page.$eval('#searchText', input => input.value), 'accel_cmd');
+    assert.equal(await count(), `1 of ${places}`);
+    assert.equal(await shown(), places);
+    await keyboard.press('Enter');
+    assert.equal(await count(), `2 of ${places}`);
+    await reader.press('Shift', 'Enter');
+    await reader.press('Shift', 'Enter');
+    assert.equal(await count(), `${places} of ${places}`);
+    await reader.click('#searchNext');
+    assert.equal(await count(), `1 of ${places}`);
+
+    // typing in the box does not pause or zoom; nothing found says so
+    const { paused } = await reader.player();
+    await page.$eval('#searchText', input => input.select());
+    await keyboard.type('no such +text');
+    assert.equal(await count(), 'none');
+    assert.equal(await shown(), 0);
+    assert.equal((await reader.player()).paused, paused);
+
+    // another file: found again there
+    await page.$eval('#searchText', input => input.select());
+    await keyboard.type('def ');
+    await page.evaluate(() => window.steerpy.editor.openFile('planner.py'));
+    await reader.until(() => /^\d+$|of/.test(document.getElementById('searchCount').textContent));
+    assert.ok(await shown() > 0, 'matches in planner.py');
+
+    // Escape closes it and gives the keys back to the editor
+    await page.focus('#searchText');
+    await keyboard.press('Escape');
+    assert.equal(await reader.hidden('search'), true);
+    assert.equal(await shown(), 0);
+    assert.equal(await page.evaluate(() => !!document.activeElement.closest('.CodeMirror')), true);
+  },
+
   /** The plots keep the run before as a faint line, to compare with. */
   async compare(reader) {
     const before = () => reader.page.evaluate(() => {
@@ -698,6 +758,7 @@ const flows = {
     await network.send('Network.setBlockedURLs', { urls: ['*codemirror*'] });
     await reader.open('?lesson=part-1');
     assert.equal(await page.$('.CodeMirror'), null);
+    assert.equal(await reader.hidden('find'), true, 'no search without CodeMirror');
     await page.click('#tabs button:nth-child(2)');
     assert.match(await page.$eval('#source', source => source.value), /^# planner\.py/);
     assert.match(await reader.text('lineNumbers'), /^1\n2\n/);

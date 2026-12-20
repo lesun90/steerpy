@@ -3,8 +3,9 @@ import math
 
 # the pedal
 KP_SPEED = 0.1
-# (Part 1 had 0.02: following a plan by time,
-# the pile must catch up sooner)
+# (Part 1 had 0.02: with the pedal following
+# the plan by time, that kept the car below
+# TARGET_SPEED, at about 4.85 m/s)
 KI_SPEED = 0.05
 # the pedal follows the plan by time: the
 # speed the plan has SPEED_PREVIEW seconds on
@@ -82,8 +83,9 @@ def aim_point(car, trajectory):
 
 
 # ======================================
-# TOOLS: the geometry behind aim_point(). You
-# can use these without reading them.
+# TOOLS: the geometry behind aim_point() and
+# plan_ahead(). You can use these without
+# reading them.
 # ======================================
 
 def plan_ahead(car, trajectory, preview):

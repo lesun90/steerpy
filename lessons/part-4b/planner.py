@@ -63,8 +63,9 @@ TIME_STEP = 0.25
 # SPEED_NODES speeds a, evenly from 0 to
 # TARGET_SPEED (for 5 m/s: 0, 1, 2, 3, 4, 5).
 # And stops: at time t the car stands still
-# at s, for STOP_NODES places s, out to where
-# an even stop from TARGET_SPEED ends. Plus
+# at s, for STOP_NODES places s, from the car
+# out to where an even stop from its speed
+# now ends. Plus
 # one hard brake, at MAX_BRAKE
 TIME_LAYERS = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
 SPEED_NODES = 6

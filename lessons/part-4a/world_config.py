@@ -2,11 +2,11 @@
 
 # the middle of the road:
 # points (x, y), in meters.
-# The car starts at the first one.
-# A point every 10 m keeps the two
-# long straights straight. The road
-# is 12 m wide (Part 3's: 8 m), so
-# that two lanes fit by the divider.
+# The car starts at the first one. A point
+# every 10 m keeps the two long straights
+# straight. The road is 12 m wide
+# (Part 3's: 8 m), so that two lanes fit by
+# the divider.
 waypoints = [
     (60, 35),
     (50, 35),
@@ -38,11 +38,11 @@ loop = True    # back to the first point
 # (x, y, length, width, angle).
 # The car drives toward -x on the top
 # straight, so its left is -y.
-# The divider: five obstacles end to
-# end along the road, at y = 34, 1 m
-# left of the middle. The lane on its
-# right looks wider. At its end, one
-# obstacle turned across that lane:
+# The divider: five obstacles end to end
+# along the road, at y = 34, 1 m left of the
+# middle. The lane on its right looks wider.
+# At its end, one obstacle turned across that
+# lane:
 # the dead end.
 obstacles = [
     (35, 34, 4.5, 2, 0),

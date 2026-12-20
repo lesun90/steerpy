@@ -2,12 +2,11 @@
 import math
 import random
 
-# how far ahead the controller
-# predicts,
+# how far ahead the controller predicts,
 # in control steps of 0.1 seconds
 HORIZON = 12
-# how many control steps to drive
-# before thinking again
+# how many control steps to drive before
+# thinking again
 UPDATE_EVERY = 1
 
 # what the controller cares about:
@@ -17,42 +16,39 @@ WEIGHT_LINE = 2
 WEIGHT_SPEED = 2
 # and keeping away from obstacles
 WEIGHT_CRASH = 30
-# meters from the middle of our car
-# to a point of an obstacle
+# meters from the middle of our car to a
+# point of an obstacle
 SAFE_DISTANCE = 2.9
 
-# how the controller searches for
-# controls:
+# how the controller searches for controls:
 # "gradient_descent" or "random_sampling"
 SEARCH = "gradient_descent"
 # random_sampling: how many guesses
 SAMPLES = 200
 # gradient_descent: strides downhill
 ITERATIONS = 8
-# how long one stride is, counted over
-# all 24 numbers together
+# how long one stride is, counted over all 24
+# numbers together
 STEP_SIZE = 0.3
 # how far the foot feels around
 NUDGE = 0.05
 # begin with the last controls?
 WARM_START = True
 
-# the model: what the controller
-# knows
+# the model: what the controller knows
 # about the car
 MAX_STEER = 40   # degrees
 ENGINE = 12      # m/s faster per s
 FRICTION = 0.16  # speed lost per s
 WHEELBASE = 2.8  # meters
 
-# seconds per control step (SteerPy's
-# own step is 1/60 s)
+# seconds per control step (SteerPy's own
+# step is 1/60 s)
 PREDICT_DT = 0.1
 
-# the control sequence: a pedal and
-# a wheel for each control step.
-# Straight on, no pedal: the
-# controls that assume nothing.
+# the control sequence: a pedal and a wheel
+# for each control step. Straight on, no
+# pedal: the controls that assume nothing.
 STRAIGHT_ON = [(0.0, 0.0)] * HORIZON
 controls = STRAIGHT_ON
 tried_controls = []
@@ -72,10 +68,10 @@ def predict(x, y, angle, speed, pedal, wheel):
 
 
 def cost(controls, car, trajectory):
-    # drive the controls in the mind, and
-    # add up everything that we do not like.
-    # trajectory: the planner path,
-    # each (x, y, speed, ...)
+    # drive the controls in the mind, and add
+    # up everything that we do not like.
+    # trajectory: the planner path, each
+    # (x, y, speed, ...)
     x, y, speed = car.x, car.y, car.speed
     angle = math.radians(car.angle)
     total = 0.0
@@ -85,9 +81,9 @@ def cost(controls, car, trajectory):
             x, y, angle, speed, pedal, wheel)
 
         # the nearest point of the planner
-        # path, looked for from the last
-        # one on, and how far from it; no
-        # left or right, it gets squared
+        # path, looked for from the last one
+        # on, and how far from it; no left or
+        # right, it gets squared
         nearest = nearest_point(trajectory, nearest, x, y)
         lateral_error = math.dist((x, y), trajectory[nearest][:2])
 
@@ -116,8 +112,8 @@ def random_sampling(car, trajectory):
 
 
 def gradient_descent(controls, car, trajectory):
-    # walk downhill: make the controls better,
-    # one stride at a time
+    # walk downhill: make the controls
+    # better, one stride at a time
     for i in range(ITERATIONS):
         tried_controls.append(controls)
         slope = gradient(controls, car, trajectory)
@@ -128,12 +124,12 @@ def gradient_descent(controls, car, trajectory):
 
 
 def gradient(controls, car, trajectory):
-    # the slope: nudge each number, see
-    # how much the cost changes, and
-    # divide by the nudge. One way is
-    # enough: if more is worse, less is
-    # better. Dividing makes it the same
-    # slope whichever way we nudge.
+    # the slope: nudge each number, see how
+    # much the cost changes, and divide by
+    # the nudge. One way is enough: if more
+    # is worse, less is better. Dividing
+    # makes it the same slope whichever way
+    # we nudge.
     here = cost(controls, car, trajectory)
     slope = []
     for i in range(len(controls)):
@@ -180,16 +176,15 @@ def draw(controls, car, width, color):
 
 
 # ======================================
-# TOOLS: the Python behind the steps.
-# You can use these without reading
-# them.
+# TOOLS: the Python behind the steps. You can
+# use these without reading them.
 # ======================================
 
 def nearest_point(trajectory, start, x, y):
-    # the index of the planner path's
-    # point nearest to (x, y): from
-    # point `start`, walk on while the
-    # next point is no farther
+    # the index of the planner path's point
+    # nearest to (x, y): from point `start`,
+    # walk on while the next point is no
+    # farther
     nearest = start
     distance = math.dist((x, y), trajectory[nearest][:2])
     while nearest + 1 < len(trajectory):
@@ -202,9 +197,9 @@ def nearest_point(trajectory, start, x, y):
 
 
 def lowest_cost(candidates, car, trajectory):
-    # the control sequence with the
-    # lowest cost (the first of them, if
-    # some cost the same)
+    # the control sequence with the lowest
+    # cost (the first of them, if some cost
+    # the same)
     best = candidates[0]
     best_cost = cost(best, car, trajectory)
     for controls in candidates[1:]:
@@ -215,19 +210,19 @@ def lowest_cost(candidates, car, trajectory):
 
 
 def nudged(controls, i, pedal_nudge, wheel_nudge):
-    # a copy of the controls, with the
-    # pedal and wheel of control step i
-    # moved by these two nudges
+    # a copy of the controls, with the pedal
+    # and wheel of control step i moved by
+    # these two nudges
     pedal, wheel = controls[i]
     return (controls[:i] + [(pedal + pedal_nudge, wheel + wheel_nudge)]
             + controls[i + 1:])
 
 
 def length_of(slope):
-    # how steep the slope is, over all
-    # its numbers together: the length
-    # of the arrow they make (Pythagoras,
-    # in 24 directions at once)
+    # how steep the slope is, over all its
+    # numbers together: the length of the
+    # arrow they make (Pythagoras, in 24
+    # directions at once)
     numbers = []
     for pedal_slope, wheel_slope in slope:
         numbers.append(pedal_slope)
@@ -237,33 +232,33 @@ def length_of(slope):
 
 def shifted(controls, steps):
     # the controls without their first
-    # `steps` control steps, and their
-    # last control step repeated that
-    # many times at the end
+    # `steps` control steps, and their last
+    # control step repeated that many times
+    # at the end
     return controls[steps:] + controls[-1:] * steps
 
 
 def controller(car, trajectory):
     # global: controller() changes the
-    # controls and frame at the top,
-    # which last from call to call
+    # controls and frame at the top, which
+    # last from call to call
     global controls, frame
     if not trajectory:
         return [0.0, 0.0]
 
-    # SteerPy asks 60 times per second,
-    # so one control step is 6 frames.
-    # The controller searches on the
-    # first.
+    # SteerPy asks 60 times per second, so
+    # one control step is 6 frames. The
+    # controller searches on the first.
     now = frame % (6 * UPDATE_EVERY)
     if now == 0:
         tried_controls.clear()
         if SEARCH == "random_sampling":
             controls = random_sampling(car, trajectory)
         elif WARM_START:
-            # last controls, minus the control
-            # steps already driven; its last
-            # control step is repeated
+            # last controls, minus the
+            # control steps already driven;
+            # its last control step is
+            # repeated
             warm_start_controls = shifted(controls, UPDATE_EVERY)
             controls = gradient_descent(
                 warm_start_controls, car, trajectory)

@@ -5,23 +5,20 @@ import random
 # new random numbers on every run
 random.seed()
 
-# how many samples (noisy copies of
-# the control sequence) the
-# controller imagines, ten times a
-# second
+# how many samples (noisy copies of the
+# control sequence) the controller imagines,
+# ten times a second
 SAMPLES = 200
-# how much noise each sample gets: up
-# to this much more or less pedal and
-# wheel
+# how much noise each sample gets: up to this
+# much more or less pedal and wheel
 NOISE = 0.5
-# whom the weighted average listens
-# to: a sample's weight (its vote)
-# halves for every TEMPERATURE points
-# of cost above the best sample
+# whom the weighted average listens to: a
+# sample's weight (its vote) halves for every
+# TEMPERATURE points of cost above the best
+# sample
 TEMPERATURE = 5
 
-# how far ahead the controller
-# predicts,
+# how far ahead the controller predicts,
 # in control steps of 0.1 seconds
 HORIZON = 12
 
@@ -32,38 +29,34 @@ WEIGHT_LINE = 2
 WEIGHT_SPEED = 2
 # and keeping away from obstacles
 WEIGHT_CRASH = 30
-# meters from the middle of our car
-# to a point of an obstacle: room
-# for the car's corners (2.5 m away)
-# and a bit more
+# meters from the middle of our car to a
+# point of an obstacle: room for the car's
+# corners (2.5 m away) and a bit more
 SAFE_DISTANCE = 2.9
 # how an obstacle is scored:
-# "closer is worse": the nearer the
-# car, the bigger the penalty.
-# "touch or not": too close costs
-# the same, by 1 cm or by 2 m
+# "closer is worse": the nearer the car, the
+# bigger the penalty. "touch or not": too
+# close costs the same, by 1 cm or by 2 m
 OBSTACLE_SCORE = "closer is worse"
 
-# the model: what the controller
-# knows
+# the model: what the controller knows
 # about the car
 MAX_STEER = 40   # degrees
 ENGINE = 12      # m/s faster per s
 FRICTION = 0.16  # speed lost per s
 WHEELBASE = 2.8  # meters
 
-# seconds per control step (SteerPy's
-# own step is 1/60 s)
+# seconds per control step (SteerPy's own
+# step is 1/60 s)
 PREDICT_DT = 0.1
 
-# the control sequence: a pedal and
-# a wheel for each control step.
-# Straight on, no pedal: the one
-# that assumes nothing.
+# the control sequence: a pedal and a wheel
+# for each control step. Straight on, no
+# pedal: the one that assumes nothing.
 STRAIGHT_ON = [(0.0, 0.0)] * HORIZON
 controls = STRAIGHT_ON
-# the samples, and the weight (vote)
-# of each one
+# the samples, and the weight (vote) of each
+# one
 sampled_controls = []
 weights = []
 frame = 0
@@ -82,10 +75,10 @@ def predict(x, y, angle, speed, pedal, wheel):
 
 
 def cost(controls, car, trajectory):
-    # drive the controls in the mind, and
-    # add up everything that we do not like.
-    # trajectory: the planner path,
-    # each point (x, y, speed, ...)
+    # drive the controls in the mind, and add
+    # up everything that we do not like.
+    # trajectory: the planner path, each
+    # point (x, y, speed, ...)
     x, y, speed = car.x, car.y, car.speed
     angle = math.radians(car.angle)
     total = 0.0
@@ -95,9 +88,9 @@ def cost(controls, car, trajectory):
             x, y, angle, speed, pedal, wheel)
 
         # the nearest point of the planner
-        # path, looked for from the last
-        # one on, and how far from it; no
-        # left or right, it gets squared
+        # path, looked for from the last one
+        # on, and how far from it; no left or
+        # right, it gets squared
         nearest = nearest_point(trajectory, nearest, x, y)
         lateral_error = math.dist((x, y), trajectory[nearest][:2])
 
@@ -118,9 +111,9 @@ def cost(controls, car, trajectory):
 
 
 def add_noise(controls):
-    # a sample: a copy of the controls,
-    # every pedal and wheel pushed at
-    # random, up to NOISE either way
+    # a sample: a copy of the controls, every
+    # pedal and wheel pushed at random, up to
+    # NOISE either way
     sample = []
     for pedal, wheel in controls:
         pedal += random.uniform(-NOISE, NOISE)
@@ -132,8 +125,8 @@ def add_noise(controls):
 def weighted_average(sampled_controls, weights):
     # each pedal and wheel of the new
     # controls is the average over all
-    # samples, and each sample counts as
-    # much as its weight
+    # samples, and each sample counts as much
+    # as its weight
     total = sum(weights)
     new_controls = []
     for i in range(HORIZON):
@@ -149,21 +142,20 @@ def weighted_average(sampled_controls, weights):
 
 
 def mppi(controls, car, trajectory):
-    # 1. sample (shake): SAMPLES noisy
-    # copies of the controls
+    # 1. sample (shake): SAMPLES noisy copies
+    # of the controls
     for i in range(SAMPLES):
         sampled_controls.append(add_noise(controls))
-    # 2. cost (taste): imagine each
-    # sample, and score it
+    # 2. cost (taste): imagine each sample,
+    # and score it
     costs = []
     for sample in sampled_controls:
         costs.append(cost(sample, car, trajectory))
-    # 3. weighted average (blend): the
-    # best sample gets a full weight,
-    # which halves for every TEMPERATURE
-    # points of cost above the best; the
-    # weighted average of all samples is
-    # the new controls
+    # 3. weighted average (blend): the best
+    # sample gets a full weight, which halves
+    # for every TEMPERATURE points of cost
+    # above the best; the weighted average of
+    # all samples is the new controls
     best = min(costs)
     for c in costs:
         weights.append(0.5 ** ((c - best) / TEMPERATURE))
@@ -171,10 +163,10 @@ def mppi(controls, car, trajectory):
 
 
 def effective_samples():
-    # the effective sample size: how
-    # many samples really decide. 1 if
-    # one sample has all the weight,
-    # SAMPLES if they all count the same
+    # the effective sample size: how many
+    # samples really decide. 1 if one sample
+    # has all the weight, SAMPLES if they all
+    # count the same
     squares = 0
     for weight in weights:
         squares += weight * weight
@@ -198,33 +190,31 @@ def draw(controls, car, width, color):
 
 
 def draw_samples(car):
-    # 40 of the samples, as thin blue
-    # lines: the bigger a sample's
-    # weight, the darker its line. 40
-    # show the fan; all 200, drawn 60
-    # times a second, would be more work
-    # than the weighted average
+    # 40 of the samples, as thin blue lines:
+    # the bigger a sample's weight, the
+    # darker its line. 40 show the fan; all
+    # 200, drawn 60 times a second, would be
+    # more work than the weighted average
     for k in range(min(40, len(sampled_controls))):
         sample = sampled_controls[k]
         weight = weights[k]
         # no say at all: pale (0.25), but
-        # still there to see; a full
-        # weight: fully dark (1.0)
+        # still there to see; a full weight:
+        # fully dark (1.0)
         shade = 0.25 + 0.75 * weight
         draw(sample, car, 0.05, f"rgba(30, 80, 220, {shade})")
 
 
 # ======================================
-# TOOLS: the Python behind the steps.
-# You can use these without reading
-# them.
+# TOOLS: the Python behind the steps. You can
+# use these without reading them.
 # ======================================
 
 def nearest_point(trajectory, start, x, y):
-    # the index of the planner path's
-    # point nearest to (x, y): from
-    # point `start`, walk on while the
-    # next point is no farther
+    # the index of the planner path's point
+    # nearest to (x, y): from point `start`,
+    # walk on while the next point is no
+    # farther
     nearest = start
     distance = math.dist((x, y), trajectory[nearest][:2])
     while nearest + 1 < len(trajectory):
@@ -238,23 +228,24 @@ def nearest_point(trajectory, start, x, y):
 
 def controller(car, trajectory):
     # global: controller() changes the
-    # controls and frame at the top,
-    # which last from call to call
+    # controls and frame at the top, which
+    # last from call to call
     global controls, frame
     if not trajectory:
         return [0.0, 0.0]
 
-    # SteerPy asks 60 times per second,
-    # so one control step is 6 frames.
-    # The controller updates its
-    # controls on the first of them.
+    # SteerPy asks 60 times per second, so
+    # one control step is 6 frames. The
+    # controller updates its controls on the
+    # first of them.
     if frame % 6 == 0:
         sampled_controls.clear()
         weights.clear()
         # start from the last controls, minus
-        # the control step already driven. Its
-        # last control step is repeated: the
-        # next noise will change it anyway
+        # the control step already driven.
+        # Its last control step is repeated:
+        # the next noise will change it
+        # anyway
         warm_start_controls = controls[1:] + controls[-1:]
         controls = mppi(warm_start_controls, car, trajectory)
         if frame % 60 == 0:

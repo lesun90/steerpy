@@ -13,43 +13,39 @@ def planner(car, world_model):
     # 2. its point nearest to the car
     nearest = nearest_index(centerline, car.x, car.y)
 
-    # 3. the trajectory: POINTS points of
-    # the centerline from there on, at
-    # TARGET_SPEED. A point is (x, y,
-    # speed, theta, kappa, s, t): s,
-    # meters from its first point; t,
-    # seconds from now
+    # 3. the trajectory: POINTS points of the
+    # centerline from there on, at
+    # TARGET_SPEED. A point is (x, y, speed,
+    # theta, kappa, s, t): s, meters from its
+    # first point; t, seconds from now
     trajectory = trajectory_ahead(centerline, nearest, world_model.loop)
 
-    # 4. three points along every
-    # obstacle, for the controller: its
-    # middle, and 0.35 of its length
-    # toward each end. The zone around
-    # them (SAFE_DISTANCE) reaches past
-    # the ends anyway.
+    # 4. three points along every obstacle,
+    # for the controller: its middle, and
+    # 0.35 of its length toward each end. The
+    # zone around them (SAFE_DISTANCE)
+    # reaches past the ends anyway.
     car.obstacle_points = obstacle_points(world_model)
     return trajectory
 
 
 # ======================================
-# TOOLS: the Python and the geometry
-# behind the steps. You can use these
-# without reading them.
+# TOOLS: the Python and the geometry behind
+# the steps. You can use these without
+# reading them.
 # ======================================
 
-# the road's centerline: made on the
-# first run, from the road's
-# waypoints, and again only if the
-# road changes
+# the road's centerline: made on the first
+# run, from the road's waypoints, and again
+# only if the road changes
 waypoints = None
 centerline = []
 
 
 def road_centerline(world_model):
-    # the whole road's centerline, as
-    # points (x, y, theta, kappa, s):
-    # made again only if the road
-    # changes
+    # the whole road's centerline, as points
+    # (x, y, theta, kappa, s):
+    # made again only if the road changes
     global waypoints, centerline
     road = world_model.road_data
     if road["waypoints"] != waypoints:
@@ -61,8 +57,8 @@ def road_centerline(world_model):
 
 def nearest_index(points, x, y):
     # the index of the point nearest to
-    # (x, y); each point starts with its
-    # x and y
+    # (x, y); each point starts with its x
+    # and y
     best = 0
     best_distance = math.dist(points[0][:2], (x, y))
     for i in range(1, len(points)):
@@ -73,10 +69,10 @@ def nearest_index(points, x, y):
 
 
 def trajectory_ahead(centerline, nearest, loop):
-    # POINTS points of the centerline
-    # from `nearest` on (on a loop, on
-    # past the last point to the first),
-    # each with TARGET_SPEED, s and t
+    # POINTS points of the centerline from
+    # `nearest` on (on a loop, on past the
+    # last point to the first), each with
+    # TARGET_SPEED, s and t
     trajectory = []
     s = 0.0
     for k in range(POINTS):
@@ -97,9 +93,9 @@ def trajectory_ahead(centerline, nearest, loop):
 
 
 def obstacle_points(world_model):
-    # three points along every obstacle,
-    # as (x, y): its middle, and 0.35 of
-    # its length toward each end
+    # three points along every obstacle, as
+    # (x, y): its middle, and 0.35 of its
+    # length toward each end
     points = []
     for obstacle in world_model.obstacles:
         angle = math.radians(obstacle["heading_deg"])
@@ -112,11 +108,10 @@ def obstacle_points(world_model):
 
 
 def catmull_rom(p0, p1, p2, p3, t):
-    # one coordinate (x or y) of the
-    # curve from p1 to p2, at t from 0
-    # to 1: where it is, and how fast
-    # that changes (first and second
-    # derivative). It is the curve
+    # one coordinate (x or y) of the curve
+    # from p1 to p2, at t from 0 to 1: where
+    # it is, and how fast that changes (first
+    # and second derivative). It is the curve
     # SteerPy draws the road with
     a = 2.0 * p1
     b = -p0 + p2
@@ -130,15 +125,14 @@ def catmull_rom(p0, p1, p2, p3, t):
 
 
 def smooth_curve(points, loop, gap):
-    # a smooth curve through the
-    # waypoints (which can be far
-    # apart), with a
-    # point about every `gap` meters.
-    # Each point is (x, y, theta, kappa,
-    # s): where it is, which way the road
-    # goes (radians), how much it turns
-    # per meter (1 / the radius, left is
-    # plus), and how far along it is
+    # a smooth curve through the waypoints
+    # (which can be far apart), with a
+    # point about every `gap` meters. Each
+    # point is (x, y, theta, kappa, s): where
+    # it is, which way the road goes
+    # (radians), how much it turns per meter
+    # (1 / the radius, left is plus), and how
+    # far along it is
     n = len(points)
 
     def at(i):

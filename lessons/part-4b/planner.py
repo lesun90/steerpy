@@ -52,17 +52,30 @@ WEIGHT_LATERAL_CHANGE = 10
 # the speed planner. False: drive the path at
 # TARGET_SPEED, as in Part 4a
 SPEED_PLANNER = True
-# how far ahead it plans, in seconds
+# how far ahead it plans, in seconds. A speed
+# profile has a point every TIME_STEP seconds
 SPEED_HORIZON = 7.0
-# the ST lattice: a layer every TIME_STEP
-# seconds, each with a node every S_STEP
-# meters along the path
-TIME_STEP = 0.5
-S_STEP = 0.5
-# how hard the car may speed up and brake, in
-# m/s per second
-MAX_ACCEL = 2.0
+TIME_STEP = 0.25
+# the speed profiles it samples, three kinds.
+# Cruise: speed up or slow down, at
+# CRUISE_ACCEL m/s per second, to a cruise
+# speed, then hold it. One cruise speed every
+# CRUISE_SPEED_STEP m/s, from 0 to
+# TARGET_SPEED
+CRUISE_ACCEL = 2.0
+CRUISE_SPEED_STEP = 1.0
+# Stop: brake evenly, to stand still at a
+# stop point. One stop point every STOP_STEP
+# meters along the path, out to STOP_RANGE;
+# none that needs braking harder than
+# MAX_BRAKE (m/s per second)
+STOP_STEP = 2.0
+STOP_RANGE = 20
 MAX_BRAKE = 4.0
+# Follow: one for each car ahead, a cruise at
+# the speed that ends the plan just the gap
+# (below) behind it
+
 # the gap behind a moving obstacle:
 # STOP_GAP meters, and TIME_GAP more seconds
 # at the car's own speed
@@ -74,7 +87,7 @@ TIME_GAP = 2.0
 # walked off it. False: trust the guess
 PEDESTRIAN_MAY_STOP = True
 
-# what a speed plan pays, every second.
+# what a speed profile pays, every second.
 # Speed: being off TARGET_SPEED
 # (m/s, squared)
 WEIGHT_SPEED = 1
@@ -125,6 +138,27 @@ Join = namedtuple("Join", "s_from s_to coefficients")
 # joins, in order
 Way = namedtuple("Way", "cost joins")
 
+# A point of a speed profile: t seconds from
+# now, the car is s meters along the path, at
+# this speed (m/s)
+SpeedPoint = namedtuple("SpeedPoint", "t s speed")
+
+# A stretch of the path, from s_from to s_to
+# (m): where a moving obstacle blocks it at
+# one moment
+Stretch = namedtuple("Stretch", "s_from s_to")
+
+# A region of the ST graph: a moving
+# obstacle's kind ("car", "pedestrian"), and
+# the Stretch it blocks at each time of a
+# speed profile (None while off the path)
+Region = namedtuple("Region", "kind stretches")
+
+# A speed plan: a speed profile (a list of
+# SpeedPoints), what it costs in all, and
+# what of that it pays for the regions
+SpeedPlan = namedtuple("SpeedPlan", "cost region_cost profile")
+
 
 # ======================================
 # THE PLANNER: the three steps
@@ -147,8 +181,8 @@ def planner(car, world_model):
     path_profile = path_planner(car, world_model, reference_line)
 
     # 2. how fast along it: the speed
-    # profile, from the ST lattice. Points
-    # (t, s, speed)
+    # profile, the cheapest of a few sampled
+    # ones. SpeedPoints (t, s, speed)
     speed_profile = speed_planner(car, world_model, reference_line,
                                   path_profile)
 
@@ -426,214 +460,220 @@ def path_to_xy(reference_line, start, joins):
 
 # ======================================
 # 2. THE SPEED PLANNER: how fast
-#    along the path (the ST lattice)
+#    along the path (the ST graph)
 # ======================================
 
 def speed_planner(car, world_model, reference_line, path_profile):
-    # how fast along the path. Returns the
-    # speed profile: points (t, s, speed),
-    # one every TIME_STEP seconds, s along
-    # the path
-    layer_count = round(SPEED_HORIZON / TIME_STEP)
-    path_length = path_profile[-1][4]
-
-    # 1. predict: where each moving obstacle
-    # will be, as regions of the ST graph,
-    # known every half layer
-    times = [k * TIME_STEP / 2 for k in range(2 * layer_count + 1)]
-    regions_st = regions(world_model, reference_line, path_profile, car,
-                         times)
-
-    # 2. search: the cheapest way through the
-    # ST lattice, the s of each layer.
-    # Without the speed planner: TARGET_SPEED
-    # all the way
+    # how fast along the path, in four steps.
+    # Returns the speed profile: SpeedPoints
+    # (t, s, speed), one every TIME_STEP
+    # seconds, s along the path
     start_speed = max(0.0, car.speed)
+
+    # 2a. predict: every moving obstacle as a
+    # region of the ST graph
+    regions = regions_on_path(world_model, reference_line, path_profile, car)
+
+    # 2b. sample: the speed profiles to
+    # choose from. Without the speed planner:
+    # only TARGET_SPEED, all the way
     if SPEED_PLANNER:
-        way, ways = speed_lattice(start_speed, path_length, regions_st, car)
+        profiles = sample_speed_profiles(start_speed, regions)
     else:
-        start_speed = TARGET_SPEED
-        way = [TARGET_SPEED * TIME_STEP * r for r in range(layer_count + 1)]
-        ways = []
+        profiles = [cruise_profile(TARGET_SPEED, TARGET_SPEED)]
 
-    # 3. the speed profile: the time, s and
-    # speed at each layer
-    speed_profile = to_speed_profile(way, start_speed)
+    # 2c. score: what each profile pays
+    plans = []
+    for profile in profiles:
+        plans.append(score_profile(profile, regions))
 
-    # 4. draw it: TOP VIEW and ST
+    # 2d. choose: the cheapest
+    best = cheapest_of(plans)
+
+    # draw it: TOP VIEW and ST (in DRAWING,
+    # at the end)
     draw_predictions(world_model, reference_line)
-    draw_st(regions_st, times, ways, way)
-    return speed_profile
+    draw_st(regions, plans, best)
+    return best.profile
+
+
+# 2a. predict the moving obstacles
+
+def regions_on_path(world_model, reference_line, path_profile, car):
+    # every moving obstacle as a region of
+    # the ST graph: at every TIME_STEP, the
+    # Stretch of path it blocks (None while
+    # it is off the path)
+    regions = []
+    for mover in world_model.moving_obstacles:
+        stretches = []
+        for t in profile_times():
+            future = predict(mover, reference_line, t)
+            stretches.append(stretch_on_path(future, path_profile, car))
+        # a pedestrian may stop or turn back
+        # at any moment: once on the path,
+        # the region lasts until the
+        # pedestrian has walked off it
+        if mover["kind"] == "pedestrian" and PEDESTRIAN_MAY_STOP:
+            stretches = held_on(stretches)
+        regions.append(Region(mover["kind"], stretches))
+    return regions
 
 
 def predict(mover, reference_line, t):
     # where a moving obstacle will be in t
-    # seconds, and which way it will face
-    # (radians): a car keeps to its lane at
-    # its speed now, the way it heads along
-    # the road (towards the car, if it comes
-    # the other way); a pedestrian walks on
-    # in a straight line
-    angle = math.radians(mover["heading_deg"])
-    if mover["kind"] != "car":
-        return (mover["x"] + mover["speed"] * t * math.cos(angle),
-                mover["y"] + mover["speed"] * t * math.sin(angle),
-                angle)
-    s, l = to_sl(reference_line, mover["x"], mover["y"])
-    if comes_toward(mover, reference_line):
-        s -= mover["speed"] * t
+    # seconds, as a guess: on at its speed
+    # now. A car keeps to its lane, along the
+    # road; a pedestrian walks on in a
+    # straight line. Real cars have a
+    # prediction module for this
+    distance = mover["speed"] * t
+    if mover["kind"] == "car":
+        return moved_along_road(mover, reference_line, distance)
+    return moved_straight(mover, distance)
+
+
+def stretch_on_path(obstacle, path_profile, car):
+    # the Stretch of path an obstacle blocks:
+    # where its Box is along the path, longer
+    # by half the car at each end (s is the
+    # car's middle). Only if it comes closer
+    # than SAFE_GAP to the car's side, and is
+    # ahead; else None
+    box = box_in_sl(obstacle, path_profile)
+    reach = car.width / 2 + SAFE_GAP
+    on_path = box.l_from < reach and box.l_to > -reach
+    ahead = box.s_to > 0 and box.s_from < path_profile[-1][4]
+    if not (on_path and ahead):
+        return None
+    return Stretch(box.s_from - car.length / 2, box.s_to + car.length / 2)
+
+
+# 2b. sample the speed profiles
+
+def sample_speed_profiles(start_speed, regions):
+    # the speed profiles to choose from, all
+    # from the car's speed now
+    profiles = []
+    # cruise: one to every cruise speed, from
+    # 0 (stand still) to TARGET_SPEED
+    for k in range(round(TARGET_SPEED / CRUISE_SPEED_STEP) + 1):
+        profiles.append(cruise_profile(start_speed, k * CRUISE_SPEED_STEP))
+    # stop: one to every stop point the car
+    # can brake for
+    for k in range(1, round(STOP_RANGE / STOP_STEP) + 1):
+        profile = stop_profile(start_speed, k * STOP_STEP)
+        if profile is not None:
+            profiles.append(profile)
+    # follow: one for each car ahead on the
+    # path (a pedestrian, the car yields to)
+    for region in regions:
+        if region.kind == "car" and region.stretches[-1] is not None:
+            profiles.append(follow_profile(start_speed, region))
+    return profiles
+
+
+def cruise_profile(start_speed, cruise_speed):
+    # speed up or slow down evenly, at
+    # CRUISE_ACCEL, to cruise_speed, then
+    # hold it
+    if cruise_speed > start_speed:
+        accel = CRUISE_ACCEL
     else:
-        s += mover["speed"] * t
-    point = point_at(reference_line, s)
-    x, y, theta, _ = to_xy(point, l, 0, 0)
-    return (x + (s - point[4]) * math.cos(theta),
-            y + (s - point[4]) * math.sin(theta), theta)
+        accel = -CRUISE_ACCEL
+    return even_speed_change(start_speed, accel, cruise_speed)
 
 
-def comes_toward(mover, reference_line):
-    # a car that heads the other way along
-    # the road, towards our car
-    if mover["kind"] != "car":
-        return False
-    s, _ = to_sl(reference_line, mover["x"], mover["y"])
-    theta = point_at(reference_line, s)[2]
-    return math.cos(math.radians(mover["heading_deg"]) - theta) < 0
+def stop_profile(start_speed, stop_s):
+    # brake evenly, just hard enough to stand
+    # still at stop_s. From speed v, braking
+    # at b stops in v * v / (2 * b) meters,
+    # so b = v * v / (2 * stop_s), and takes
+    # v / b seconds. None if that is harder
+    # than MAX_BRAKE, or if the car would not
+    # stand within SPEED_HORIZON: that is a
+    # slow roll, not a stop. A car that
+    # stands already has nothing to brake:
+    # cruise at 0 is its stop
+    brake = start_speed ** 2 / (2 * stop_s)
+    if brake == 0 or brake > MAX_BRAKE:
+        return None
+    if start_speed / brake > SPEED_HORIZON:
+        return None
+    return even_speed_change(start_speed, -brake, 0.0)
 
 
-def regions(world_model, reference_line, path_profile, car, times):
-    # every moving obstacle as a region of
-    # the ST graph: at each of these times,
-    # the stretch of path (s from, s to)
-    # where the car would touch it or come
-    # closer than SAFE_GAP to its side; None
-    # while it is off the path. Two keep
-    # every stretch from earlier times: a
-    # pedestrian who may stop, and a car that
-    # comes towards ours, which our car
-    # cannot pass through
-    result = []
-    for mover in world_model.moving_obstacles:
-        keeps = (comes_toward(mover, reference_line)
-                 or (mover["kind"] == "pedestrian" and PEDESTRIAN_MAY_STOP))
-        stretches = []
-        for t in times:
-            x, y, angle = predict(mover, reference_line, t)
-            corners = []
-            for a, b in [(1, 1), (1, -1), (-1, -1), (-1, 1)]:
-                along = a * mover["length"] / 2
-                side = b * mover["width"] / 2
-                corners.append(to_sl(
-                    path_profile,
-                    x + along * math.cos(angle) - side * math.sin(angle),
-                    y + along * math.sin(angle) + side * math.cos(angle)))
-            s_values = [c[0] for c in corners]
-            l_values = [c[1] for c in corners]
-            reach = car.width / 2 + SAFE_GAP
-            on_path = min(l_values) < reach and max(l_values) > -reach
-            ahead = 0 < max(s_values) and min(s_values) < path_profile[-1][4]
-            stretch = None
-            if on_path and ahead:
-                stretch = (min(s_values) - car.length / 2,
-                           max(s_values) + car.length / 2)
-            earlier = stretches[-1] if stretches else None
-            if keeps and earlier is not None:
-                if stretch is None:
-                    stretch = earlier
-                else:
-                    stretch = (min(stretch[0], earlier[0]),
-                               max(stretch[1], earlier[1]))
-            stretches.append(stretch)
-        result.append(stretches)
-    return result
+def follow_profile(start_speed, region):
+    # cruise at the one speed v that ends the
+    # plan just the gap behind the car ahead.
+    # In SPEED_HORIZON seconds, the car has
+    # gone about v * SPEED_HORIZON meters;
+    # the gap wants it STOP_GAP + TIME_GAP *
+    # v meters before the region, which by
+    # then starts at s_from. Both meet when v
+    # = (s_from - STOP_GAP) / (SPEED_HORIZON
+    # + TIME_GAP). Far behind, v is faster
+    # than the car ahead and the car catches
+    # up; too close, slower, and it drops
+    # back
+    s_from = region.stretches[-1].s_from
+    speed = (s_from - STOP_GAP) / (SPEED_HORIZON + TIME_GAP)
+    speed = min(TARGET_SPEED, max(0.0, speed))
+    return cruise_profile(start_speed, speed)
+
+
+# 2c. score a profile
+
+def score_profile(profile, regions):
+    # what a speed profile pays: the three
+    # costs below at each of its points,
+    # times TIME_STEP. The regions' part is
+    # kept on its own too: the page colors
+    # the profile by it
+    cost = 0.0
+    region_cost = 0.0
+    for k in range(1, len(profile)):
+        point = profile[k]
+        accel = (point.speed - profile[k - 1].speed) / TIME_STEP
+        cost += (speed_cost(point.speed) + accel_cost(accel)) * TIME_STEP
+        for region in regions:
+            stretch = region.stretches[k]
+            if stretch is not None:
+                region_cost += gap_cost(point.s, point.speed,
+                                        stretch) * TIME_STEP
+    return SpeedPlan(cost + region_cost, region_cost, profile)
+
+
+# the three costs, for one point of a speed
+# profile: their weights are the knobs at the
+# top
+
+def speed_cost(speed):
+    return WEIGHT_SPEED * (TARGET_SPEED - speed) ** 2
+
+
+def accel_cost(accel):
+    return WEIGHT_ACCEL * accel ** 2
 
 
 def gap_cost(s, speed, stretch):
-    # the car at s, at this speed, and one
-    # region's stretch: inside it, HIT_COST,
-    # and more the faster (when no way stays
-    # out, the slowest is best); behind it,
-    # closer than the gap (STOP_GAP, and
-    # TIME_GAP seconds at this speed), closer
-    # is worse; past it, closer than STOP_GAP
-    s_from, s_to = stretch
-    if s_from <= s <= s_to:
+    # the car at s, at this speed, and the
+    # Stretch a region blocks: inside it,
+    # HIT_COST, and more the faster (when no
+    # profile stays out, the slowest is
+    # best); behind it, closer than the gap
+    # (STOP_GAP, and TIME_GAP seconds at this
+    # speed), closer is worse; past it,
+    # closer than STOP_GAP
+    if stretch.s_from <= s <= stretch.s_to:
         return HIT_COST * (1 + speed)
-    if s < s_from:
-        room, wanted = s_from - s, STOP_GAP + TIME_GAP * speed
+    if s < stretch.s_from:
+        room = stretch.s_from - s
+        wanted = STOP_GAP + TIME_GAP * speed
     else:
-        room, wanted = s - s_to, STOP_GAP
+        room = s - stretch.s_to
+        wanted = STOP_GAP
     return WEIGHT_GAP * max(0.0, wanted - room)
-
-
-def st_join_cost(s0, s1, speed_before, r, regions_st):
-    # a join from s0 at layer r - 1 to s1 at
-    # layer r, at one speed: what it pays for
-    # its speed, its acceleration and the
-    # regions, at its middle and its end. The
-    # region part comes back too: it colors
-    # the join
-    speed = (s1 - s0) / TIME_STEP
-    accel = (speed - speed_before) / TIME_STEP
-    cost = (WEIGHT_SPEED * (TARGET_SPEED - speed) ** 2
-            + WEIGHT_ACCEL * accel ** 2) * TIME_STEP
-    near = 0.0
-    for half, s in [(2 * r - 1, (s0 + s1) / 2), (2 * r, s1)]:
-        for stretches in regions_st:
-            if stretches[half] is not None:
-                near += gap_cost(s, speed, stretches[half]) * TIME_STEP / 2
-    return cost + near, near
-
-
-def speed_lattice(start_speed, s_end, regions_st, car):
-    # layer by layer, for every node: the
-    # cheapest way there, the speed it
-    # arrives at, the s of each layer on the
-    # way, and what it paid for the regions.
-    # A node is s = j * S_STEP; the first
-    # layer is the car, at s 0. Joins that
-    # need more than MAX_ACCEL or MAX_BRAKE,
-    # or go faster than TARGET_SPEED
-    # (the speed limit), are left out
-    layers = round(SPEED_HORIZON / TIME_STEP)
-    last = int(s_end / S_STEP)
-    nodes = {0: (0.0, start_speed, [0.0], 0.0)}
-    for r in range(1, layers + 1):
-        new_nodes = {}
-        for j, (cost, speed, way, near) in nodes.items():
-            s0 = j * S_STEP
-            slowest = max(0.0, speed - MAX_BRAKE * TIME_STEP)
-            fastest = min(TARGET_SPEED, speed + MAX_ACCEL * TIME_STEP)
-            first = math.ceil((s0 + slowest * TIME_STEP) / S_STEP - 1e-9)
-            final = math.floor((s0 + fastest * TIME_STEP) / S_STEP + 1e-9)
-            # far above the limit (a car that
-            # starts fast), no node is in
-            # reach: the first one past the
-            # hardest braking
-            final = max(final, first)
-            # the path ends: its last node
-            for k in range(min(first, last), min(final, last) + 1):
-                s1 = k * S_STEP
-                join, join_near = st_join_cost(s0, s1, speed, r, regions_st)
-                total = cost + join
-                if k not in new_nodes or total < new_nodes[k][0]:
-                    new_nodes[k] = (total, (s1 - s0) / TIME_STEP,
-                                    way + [s1], near + join_near)
-        nodes = new_nodes
-    cheapest = min(nodes.values(), key=lambda node: node[0])
-    return cheapest[2], [(node[2], node[3]) for node in nodes.values()]
-
-
-def to_speed_profile(way, start_speed):
-    # way: the s of each layer. The speed at
-    # a layer is the average of the joins on
-    # either side; at the first, the car's;
-    # at the last, its last join's
-    speeds = [start_speed]
-    for r in range(1, len(way) - 1):
-        speeds.append((way[r + 1] - way[r - 1]) / (2 * TIME_STEP))
-    speeds.append((way[-1] - way[-2]) / TIME_STEP)
-    return [(r * TIME_STEP, s, speed)
-            for r, (s, speed) in enumerate(zip(way, speeds))]
 
 
 # ======================================
@@ -651,27 +691,6 @@ def path_speed_combiner(path_profile, speed_profile):
         speed, t = speed_and_time_at(speed_profile, s)
         trajectory.append((x, y, speed, theta, kappa, s, t))
     return trajectory
-
-
-def speed_and_time_at(speed_profile, s):
-    # the speed at s, and when the car gets
-    # there (seconds from now): a straight
-    # line between the two profile points
-    # around s. Where the profile stops,
-    # every s past it is "stop": what comes
-    # after the wait, a later plan will say
-    for (t0, s0, v0), (t1, s1, v1) in zip(speed_profile, speed_profile[1:]):
-        if s1 <= s0:
-            return 0.0, math.inf
-        if s <= s1:
-            f = max(0.0, (s - s0) / (s1 - s0))
-            return v0 + (v1 - v0) * f, t0 + (t1 - t0) * f
-    # past the profile's end: on at its last
-    # speed, or stopped for good
-    t_end, s_end, v_end = speed_profile[-1]
-    if v_end > 0:
-        return v_end, t_end + (s - s_end) / v_end
-    return v_end, math.inf
 
 
 # ======================================
@@ -811,8 +830,9 @@ def meters_along(join):
 
 
 def cheapest_of(ways):
-    # the Way that costs least (the first of
-    # them, if some cost the same)
+    # the Way (or SpeedPlan) that costs least
+    # (the first of them, if some cost the
+    # same)
     best = ways[0]
     for way in ways[1:]:
         if way.cost < best.cost:
@@ -844,6 +864,74 @@ def with_distance_along(points):
         previous = (x, y)
         result.append((x, y, theta, kappa, s))
     return result
+
+
+def profile_times():
+    # the times of a speed profile's points:
+    # 0, TIME_STEP, 2 * TIME_STEP, ... out to
+    # SPEED_HORIZON
+    steps = round(SPEED_HORIZON / TIME_STEP)
+    return [k * TIME_STEP for k in range(steps + 1)]
+
+
+def even_speed_change(start_speed, accel, end_speed):
+    # a speed profile, as SpeedPoints: from
+    # start_speed, the speed changes by accel
+    # every second until it is end_speed,
+    # then holds. Before the change ends, s
+    # grows by the average speed so far;
+    # after it, by end_speed
+    change_time = (end_speed - start_speed) / accel
+    change_s = (start_speed + end_speed) / 2 * change_time
+    profile = []
+    for t in profile_times():
+        if t < change_time:
+            speed = start_speed + accel * t
+            s = (start_speed + speed) / 2 * t
+        else:
+            speed = end_speed
+            s = change_s + end_speed * (t - change_time)
+        profile.append(SpeedPoint(t, s, speed))
+    return profile
+
+
+def held_on(stretches):
+    # a region that never shrinks: at each
+    # time, its Stretch also covers every
+    # Stretch before it
+    held = []
+    for stretch in stretches:
+        before = held[-1] if held else None
+        if before is not None:
+            if stretch is None:
+                stretch = before
+            else:
+                stretch = Stretch(min(stretch.s_from, before.s_from),
+                                  max(stretch.s_to, before.s_to))
+        held.append(stretch)
+    return held
+
+
+def speed_and_time_at(speed_profile, s):
+    # the speed at s, and when the car gets
+    # there (seconds from now): a straight
+    # line between the two profile points
+    # around s. Where the profile stands
+    # still before s, s is "stop": what comes
+    # after the wait, a later plan will say
+    for k in range(1, len(speed_profile)):
+        a, b = speed_profile[k - 1], speed_profile[k]
+        if b.s <= a.s:
+            return 0.0, math.inf
+        if s <= b.s:
+            f = max(0.0, (s - a.s) / (b.s - a.s))
+            return a.speed + (b.speed - a.speed) * f, a.t + (b.t - a.t) * f
+    # past the profile's end: on at its last
+    # speed, or stopped for good
+    last = speed_profile[-1]
+    if last.speed == 0:
+        return 0.0, math.inf
+    return last.speed, last.t + (s - last.s) / last.speed
 
 
 # -- the geometry behind the steps --
@@ -907,6 +995,26 @@ def road_point_at(reference_line, s):
     return RoadPoint(road.x + (s - road.s) * math.cos(road.theta),
                      road.y + (s - road.s) * math.sin(road.theta),
                      road.theta, road.kappa, s)
+
+
+def moved_along_road(mover, reference_line, distance):
+    # a moving obstacle, `distance` meters on
+    # along the road, as far to the side of
+    # its middle as now, and facing along it.
+    # A copy of its dict: {**mover} copies it
+    s, l = to_sl(reference_line, mover["x"], mover["y"])
+    road = road_point_at(reference_line, s + distance)
+    x, y, theta, _ = to_xy(road, l, 0, 0)
+    return {**mover, "x": x, "y": y, "heading_deg": math.degrees(theta)}
+
+
+def moved_straight(mover, distance):
+    # a moving obstacle, `distance` meters on
+    # the way it heads. A copy of its dict
+    angle = math.radians(mover["heading_deg"])
+    return {**mover,
+            "x": mover["x"] + distance * math.cos(angle),
+            "y": mover["y"] + distance * math.sin(angle)}
 
 
 def corners_of(obstacle):
@@ -1135,37 +1243,31 @@ def draw_path_lattice(reference_line, arriving, layers, joins, boxes,
     drawLine(chosen, 0.25, ink, panel="SL")
 
 
-def draw_st(regions_st, times, ways, plan):
-    # the ST panel: every way the lattice
-    # kept to its last layer that stays out
-    # of the regions, faint, redder the more
-    # it paid for coming close to one; each
-    # region, hatched and outlined; the plan
-    # at TARGET_SPEED, faint; and the chosen
-    # plan, on top
-    for way, near in ways:
-        if near < HIT_COST:
-            red = min(1.0, near / (WEIGHT_GAP * STOP_GAP))
-            color = (f"rgba({170 + 60 * red:.0f}, {90 - 60 * red:.0f}, "
-                     f"{255 - 215 * red:.0f}, 0.3)")
-            drawLine([(r * TIME_STEP, s) for r, s in enumerate(way)], 0.05,
-                     color, panel="ST", axes=("t", "s"))
-    for stretches in regions_st:
+def draw_st(regions, plans, best):
+    # the ST panel: every speed profile it
+    # sampled, faint, redder the more it paid
+    # for the regions (red right through, if
+    # it runs into one); each region, hatched
+    # and outlined; and the chosen profile,
+    # on top
+    for plan in plans:
+        color = join_color(plan.region_cost, 0.3, WEIGHT_GAP * STOP_GAP)
+        drawLine([(p.t, p.s) for p in plan.profile], 0.05, color,
+                 panel="ST", axes=("t", "s"))
+    times = profile_times()
+    for region in regions:
         lower, upper = [], []
-        for t, stretch in zip(times, stretches):
+        for t, stretch in zip(times, region.stretches):
             if stretch is None:
                 continue
-            lower.append((t, stretch[0]))
-            upper.append((t, stretch[1]))
-            drawLine([(t, stretch[0]), (t, stretch[1])], 0.15,
+            lower.append((t, stretch.s_from))
+            upper.append((t, stretch.s_to))
+            drawLine([(t, stretch.s_from), (t, stretch.s_to)], 0.15,
                      "rgba(196, 50, 42, 0.5)", panel="ST")
         if lower:
             drawLine(lower + upper[::-1] + lower[:1], 0.12,
                      "rgb(150, 35, 30)", panel="ST")
-    end = SPEED_HORIZON
-    drawLine([(0, 0), (end, TARGET_SPEED * end)], 0.08,
-             "rgba(42, 43, 41, 0.35)", panel="ST")
-    drawLine([(r * TIME_STEP, s) for r, s in enumerate(plan)], 0.25,
+    drawLine([(p.t, p.s) for p in best.profile], 0.25,
              "rgb(42, 43, 41)", panel="ST", axes=("t", "s"))
 
 
@@ -1176,6 +1278,6 @@ def draw_predictions(world_model, reference_line):
     for mover in world_model.moving_obstacles:
         points = []
         for k in range(15):
-            t = SPEED_HORIZON * k / 14
-            points.append(predict(mover, reference_line, t)[:2])
+            future = predict(mover, reference_line, SPEED_HORIZON * k / 14)
+            points.append((future["x"], future["y"]))
         drawLine(points, 0.15, "rgba(196, 50, 42, 0.7)")

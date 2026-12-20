@@ -196,7 +196,8 @@ class LessonTest(unittest.TestCase):
         self.assertIsNotNone(blind.last_contact, "one speed runs into the car ahead")
         gaps, _ = follow(close, 30)
         self.assertIsNone(close.last_contact)
-        self.assertLess(min(gaps), 5, "a shorter TIME_GAP follows closer")
+        default_gaps, _ = follow(lesson("part-4b"), 30)
+        self.assertLess(min(gaps), min(default_gaps) - 3, "a shorter TIME_GAP follows closer")
 
 
 def follow(sim, seconds):

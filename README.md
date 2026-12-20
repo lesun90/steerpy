@@ -90,7 +90,7 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 
 - `planner.py`: path/trajectory generation.
 - `controller.py`: steering/acceleration command from trajectory.
-- `world_config.py`: road, obstacles, crosswalks, terrain, and optional car initial state.
+- `world_config.py`: road, obstacles, crosswalks, side roads, terrain, and optional car initial state.
 - `simulate_one_step.py`: main per-step entry point (`simulate_one_step(car, world_model)`). It runs the planner `PLANNER_RATE_HZ` times a second (10) and the controller `CONTROLLER_RATE_HZ` times a second (60); between runs, the controller follows the last plan and the car keeps the last commands.
 - `car_config.py`: shared vehicle limits and dimensions.
 - The physics model (`src/car_models/*.py`): vehicle dynamics (`step(state, dt)`). Choose one of five in `Settings`.
@@ -200,6 +200,9 @@ obstacle_type = "tires"   # optional; "crates" if left out. Also "concrete", "pl
 crosswalks = [            # optional
     (0, -10, 9, 4, 90),   # (x, y, length, width, heading_deg), length across the road
 ]
+side_roads = [            # optional: lines of (x, y) points, as wide as the road
+    [(0, -30), (0, 20)],
+]
 
 moving_obstacles = [      # optional
     {"kind": "car", "route": [(-15, -12), (15, -12, 3), (15, 8)], "speed": 5},
@@ -211,11 +214,16 @@ car_init = [-15.0, -10.0, 0.0, 0.0, 0.0]  # optional
 
 Obstacles are solid and do not move. A car that drives into one stops, or scrapes along it and turns. The page then shows `Hit an obstacle`, and the log has the speed of the impact.
 
-Crosswalks are only paint: white bars on the road in the top view and the 3D view. Nothing crashes into them, and the car's code does not see them. A pedestrian crosses wherever its route goes.
+Crosswalks are only paint: white bars on the road in the top view and the 3D view. Nothing crashes into them, and the car's code does not see them. A pedestrian crosses wherever its route goes. Side roads are only looks too: streets that cross or meet the road, for intersections. The car's code knows only the road; moving obstacles can drive along a side road if their route does.
 
-A moving obstacle follows its `route`, smoothed like the road. Each point is `(x, y)`, `(x, y, speed)` or `(x, y, speed, wait_s)`; the speed changes in a straight line from point to point, and a point without one has the obstacle's `speed` (5 m/s for a car, 1.4 for a pedestrian, if left out). At a point with `wait_s` it stands that many seconds each time it gets there. It stops at the end of its route, unless `"loop": True`; a route of two points that loops goes back and forth between them. Also optional: `length` and `width` (a car is 4.5 × 1.9 m, a pedestrian 0.5 × 0.7), `start_s` (seconds to wait first) and `trigger_m` (wait until the car is this close to the route's first point). It moves the same way on every run. It is solid, like an obstacle, and the LiDAR sees it; it never pushes the car, but waits until it can go on.
+A moving obstacle follows its `route`, smoothed like the road. Each point is `(x, y)`, `(x, y, speed)` or `(x, y, speed, wait_s)`; the speed changes in a straight line from point to point, and a point without one has the obstacle's `speed` (5 m/s for a car, 1.4 for a pedestrian, if left out). At a point with `wait_s` it stands that many seconds each time it gets there. It stops at the end of its route, unless `"loop": True`; a route of two points that loops goes back and forth between them. Also optional: `length` and `width` (a car is 4.5 × 1.9 m, a pedestrian 0.5 × 0.7), `start_s` (seconds to wait first) and `trigger_m` (wait until the car is this close to the route's first point). It moves the same way on every run. It is solid, like an obstacle, and the LiDAR sees it. Moving obstacles see the car and each other:
 
-A world file may also name its scenes: `SCENARIOS`, a dict from a name to the scene's moving obstacles, and `SCENARIO`, the one in use (`moving_obstacles = SCENARIOS[SCENARIO]`). The `Scenario` menu then lists them, and choosing one writes `SCENARIO` in `world_config.py`.
+- one that would touch the car never pushes it, but waits until it can go on; so does a pedestrian who would walk into another car, and a car that would drive into anyone. One that touches someone already may still move away.
+- a car slows down for anyone in its way, the car included, within 10 m along its route (or a pedestrian about to step onto it), stops about 2 m short of them, and speeds up again gently.
+- a pedestrian standing at a route point (or at its first point, without `trigger_m`) does not step off while the car, or another moving car, is within 10 m of its way to the next point, as a person at the curb lets a car that is already close go first. One with `trigger_m` steps out when the car comes that close, near or not.
+- a car that has waited at a route point (`wait_s`: a stop line) does not go on while the car, or another moving car, is within 20 m of its way to the next point, not counting one behind it. Put the next point past the crossing.
+
+A world file may also name its scenes: `SCENARIOS`, a dict from a name to the scene, and `SCENARIO`, the one in use (`moving_obstacles = SCENARIOS[SCENARIO]`). The `Scenario` menu then lists them, and choosing one writes `SCENARIO` in `world_config.py`. A scene may have its own road too: make each scene a dict, and take its values in lines at the end of the file, such as `waypoints = scene.get("waypoints", waypoints)` (Part 4b does). The editor writes over the last line that sets a name, so what you draw replaces the scene's value.
 
 ## Troubleshooting
 

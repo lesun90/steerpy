@@ -93,9 +93,13 @@ function drawGrid(ctx, { x, y, scale }, width, height) {
   ctx.stroke();
 }
 
-function drawRoad(ctx, path, { width, closed }, pixel) {
+/** The road, with the side roads that cross it: all edges first, so that where they cross is open. */
+function drawRoad(ctx, path, { width, closed, side_roads: sides = [] }, pixel) {
+  for (const side of sides) stroke(ctx, side, '#4b4a43', width + 2.4 * pixel);
   stroke(ctx, path, '#4b4a43', width + 2.4 * pixel, closed);
+  for (const side of sides) stroke(ctx, side, '#ded6c1', width);
   stroke(ctx, path, '#ded6c1', width, closed);
+  // the dashed middle: only the road that the car follows has one
   ctx.setLineDash([7 * pixel, 5 * pixel]);
   stroke(ctx, path, '#064a52', 2 * pixel, closed);
   ctx.setLineDash([]);

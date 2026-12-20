@@ -171,7 +171,7 @@ function groundGeometry(ground) {
   return geometry;
 }
 
-/** Sand with the road and its crosswalks painted on it, seen from above. Bumps are paler, so that they can be seen coming. */
+/** Sand with the road, its side roads and crosswalks painted on it, seen from above. Bumps are paler, so that they can be seen coming. */
 function groundPicture(world, { x0, y0, spacing, columns, rows }, features, maxSize) {
   const width = (columns - 1) * spacing, height = (rows - 1) * spacing;
   const scale = Math.min(MAX_PIXELS_PER_M, maxSize / Math.max(width, height));
@@ -197,9 +197,14 @@ function groundPicture(world, { x0, y0, spacing, columns, rows }, features, maxS
     ctx.fillRect(x - size, y - size, 2 * size, 2 * size);
   }
 
+  // the road and its side roads as one shape, so that where they cross is not painted twice
   const road = new Path2D();
   for (const [x, y] of world.path) road.lineTo(x, y);
   if (world.closed) road.closePath();
+  for (const side of world.side_roads ?? []) {
+    road.moveTo(...side[0]);
+    for (const [x, y] of side.slice(1)) road.lineTo(x, y);
+  }
   const stroke = (color, lineWidth) => { ctx.strokeStyle = color; ctx.lineWidth = lineWidth; ctx.stroke(road); };
   stroke('rgba(240,214,182,.45)', world.width + 2.2);
   // several thin strokes soften the edge, so it does not look like stairs up close
@@ -290,7 +295,13 @@ function addNature(group, world, ground, roadRocks) {
   const width = (columns - 1) * spacing, height = (rows - 1) * spacing;
   const random = makeRandom(7);
   const anywhere = () => [x0 + 5 + random() * (width - 10), y0 + 5 + random() * (height - 10)];
-  const fromRoad = (x, y) => Math.min(...world.path.map(point => Math.hypot(point[0] - x, point[1] - y))) - world.width / 2;
+  // the side roads too, a point every meter or so
+  const sidePoints = (world.side_roads ?? []).flatMap(side => side.slice(1).flatMap(([bx, by], i) => {
+    const [ax, ay] = side[i], count = Math.ceil(Math.hypot(bx - ax, by - ay));
+    return Array.from({ length: count + 1 }, (_, k) => [ax + (bx - ax) * k / count, ay + (by - ay) * k / count]);
+  }));
+  const roadPoints = [...world.path, ...sidePoints];
+  const fromRoad = (x, y) => Math.min(...roadPoints.map(point => Math.hypot(point[0] - x, point[1] - y))) - world.width / 2;
 
   const rocks = [], cacti = [];
   const rock = (x, y, size, z, angle, flat) => rocks.push({ at: [x, y, z], angle, size: [size, size * 0.85, size * flat] });

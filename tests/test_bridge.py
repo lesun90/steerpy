@@ -110,6 +110,15 @@ class Requests(unittest.TestCase):
         self.assertEqual(error["error"]["line"], 2)
         self.assertIn("each crosswalk must be", error["error"]["message"])
 
+    def test_side_roads_are_only_drawn(self):
+        source = "waypoints = [(0, 0), (40, 0), (40, 40)]\nside_roads = [[(20, -30), (20, 30)]]\n"
+        world = self.ask("restart", files={"world_config.py": source})["world"]
+        self.assertEqual(world["side_roads"], [[[20, -30], [20, 30]]])
+        self.assertEqual(world["path"], self.ask("restart", files={"world_config.py": source.split("side")[0]})["world"]["path"])
+        error = self.ask("restart", files={"world_config.py": source.replace("(20, 30)", "(20, -30)")})["error"]
+        self.assertEqual(error["line"], 2)
+        self.assertIn("each side road must be", error["message"])
+
     def test_lidar_only_when_asked(self):
         reply = self.ask("step", count=1, lidar=True)
         self.assertEqual(len(reply["state"]["lidar"]), 24)

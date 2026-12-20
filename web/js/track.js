@@ -82,8 +82,9 @@ export class Track {
   async _choosePath(name) {
     const { waypoints, obstacles, crosswalks, moving_obstacles, whole, scenario } = this.tracks[name];
     if (scenario) {
+      // from the original file, which has all of the scenario: only SCENARIO and the ground change
       const { terrain } = this.player.world;
-      await this._edit({ terrain, obstacles, crosswalks, scenario }, `${name}: SCENARIO = "${name}" is now in world_config.py.`, workspace.original.files[WORLD]);
+      await this._edit({ terrain, scenario }, `${name}: SCENARIO = "${name}" is now in world_config.py.`, workspace.original.files[WORLD]);
     } else if (whole) {
       // from the original file, so that the car's start and the road width come back too
       const { terrain } = this.player.world;

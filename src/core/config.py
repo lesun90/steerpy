@@ -55,6 +55,8 @@ class WorldConfig:
     obstacle_type: str = DEFAULT_OBSTACLE_TYPE
     # painted on the road: rectangles like obstacles, which nothing crashes into
     crosswalks: list = field(default_factory=list)
+    # roads that cross or meet the road, for looks: lines of (x, y) points, as wide as the road
+    side_roads: list = field(default_factory=list)
     moving_obstacles: list = field(default_factory=list)
     start: dict = field(default_factory=dict)
 
@@ -122,6 +124,7 @@ def read_world(names, source, current=None):
         obstacles=_read_obstacles(names.get("obstacles"), fail),
         obstacle_type=obstacle_type,
         crosswalks=_read_obstacles(names.get("crosswalks"), fail, "crosswalks", "crosswalk"),
+        side_roads=_read_side_roads(names.get("side_roads"), lambda message: fail("side_roads", message)),
         moving_obstacles=_read_movers(names.get("moving_obstacles"), lambda message: fail("moving_obstacles", message)),
         start=_read_start(names.get("car_init"), fail),
     )
@@ -141,6 +144,20 @@ def _read_obstacles(raw, fail, name="obstacles", one="obstacle"):
     except (TypeError, ValueError):
         fail(name, f"each {one} must be (x, y, length, width, heading_deg)")
     return obstacles
+
+
+def _read_side_roads(raw, fail):
+    """side_roads: a list of lines, each a list of at least 2 (x, y) points."""
+    roads = []
+    try:
+        for line in raw or []:
+            points = [(_finite(p[0]), _finite(p[1])) for p in line]
+            if len(set(points)) < 2 or any(None in point for point in points):
+                raise ValueError
+            roads.append(points)
+    except (TypeError, ValueError, IndexError, KeyError):
+        fail("each side road must be a list of at least 2 different (x, y) points")
+    return roads
 
 
 def _read_movers(raw, fail):

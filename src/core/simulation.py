@@ -278,6 +278,7 @@ class Simulation:
         self.terrain = Terrain(self.road, config.terrain)
         self.obstacle_type = config.obstacle_type
         self.crosswalks = config.crosswalks
+        self.side_roads = config.side_roads
         self.movers = [Mover(spec) for spec in config.moving_obstacles]
         self.world_model.moving_obstacles = [mover.seen() for mover in self.movers]
         self.road.moving = [mover.box for mover in self.movers]
@@ -342,7 +343,7 @@ class Simulation:
         car = self.car
         box = rectangle(car.x, car.y, car.angle, car.length, car.width)
         for mover in self.movers:
-            mover.step(self.time, DT, box)
+            mover.step(self.time, DT, box, self.movers)
 
     def _stop_at_obstacles(self, before):
         rectangles = self.road.rectangles + [mover.box for mover in self.movers]

@@ -182,6 +182,7 @@ class Bridge:
             "obstacles": road.obstacles,
             "obstacle_type": self.sim.obstacle_type,
             "crosswalks": self.sim.crosswalks,
+            "side_roads": self.sim.side_roads,
             "moving_obstacles": [mover.spec for mover in self.sim.movers],
             "mover_kinds": {kind: dict(zip(("length", "width", "speed"), values)) for kind, values in MOVER_KINDS.items()},
             "terrain": self.sim.terrain.kind,

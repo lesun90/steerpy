@@ -110,6 +110,57 @@ class Starting(unittest.TestCase):
         self.assertGreater(sim.movers[0].walked, 0.5, "the car came close")
 
 
+class EachOther(unittest.TestCase):
+    """Movers see each other: cars yield, wait at stop lines, and nobody walks or drives into anyone."""
+    FAR = "[-60, 60, 0]"     # the car, far from everything
+
+    def test_a_car_stops_short_of_someone_in_its_way(self):
+        standing = '{"kind": "pedestrian", "speed": 0, "route": [(40, 0), (40, 1)]}'
+        sim = sim_with(f'[{{"kind": "car", "route": [(0, 0), (90, 0)]}}, {standing}]', car_init=self.FAR)
+        sim.run(60 * 15)
+        car = sim.movers[0]
+        self.assertEqual(car.speed, 0.0)
+        gap = 40 - 0.35 - (car.x + 2.25)
+        self.assertGreater(gap, 1.0)
+        self.assertLess(gap, 2.5)
+
+    def test_it_goes_again_gently_once_they_are_gone(self):
+        crossing = '{"kind": "pedestrian", "route": [(40, -6), (40, 6)], "speed": 1.0}'
+        sim = sim_with(f'[{{"kind": "car", "route": [(0, 0), (90, 0)]}}, {crossing}]', car_init=self.FAR)
+        speeds = []
+        for _ in range(60 * 25):
+            sim.step()
+            speeds.append(sim.movers[0].speed)
+        stopped = speeds.index(0.0)
+        self.assertGreater(sim.movers[0].x, 50, "it went on")
+        steps = [later - earlier for earlier, later in zip(speeds[stopped:], speeds[stopped + 1:])]
+        self.assertLessEqual(max(steps), 2.0 / 60 + 1e-9, "no faster than YIELD_ACCEL")
+
+    def test_a_car_at_a_stop_line_waits_while_the_car_is_near(self):
+        side = '[{"kind": "car", "route": [(30, -40), (30, -8, 5, 1), (30, 40)]}]'
+        waiting = sim_with(side, car_init="[18, 0, 0]")
+        waiting.run(60 * 20)
+        self.assertAlmostEqual(waiting.movers[0].y, -8, delta=0.01)
+        clear = sim_with(side, car_init=self.FAR)
+        clear.run(60 * 20)
+        self.assertGreater(clear.movers[0].y, 30)
+
+    def test_a_car_queued_behind_one_at_a_stop_line_does_not_hold_it(self):
+        ahead = '[{"kind": "car", "route": [(25, 0), (30, 0, 5, 1), (90, 0)]}]'
+        sim = sim_with(ahead, car_init="[18, 0, 0]")
+        sim.run(60 * 12)
+        self.assertGreater(sim.movers[0].x, 60)
+
+    def test_a_pedestrian_does_not_walk_into_a_car(self):
+        parked = '{"kind": "car", "speed": 0, "route": [(30, 0), (31, 0)]}'
+        walker = '{"kind": "pedestrian", "route": [(30, -8), (30, 8)]}'
+        sim = sim_with(f'[{parked}, {walker}]', car_init=self.FAR)
+        sim.run(60 * 15)
+        walker = sim.movers[1]
+        self.assertLess(walker.y, -0.95 - 0.25 + 0.05)
+        self.assertEqual(walker.speed, 0.0)
+
+
 class TheCar(unittest.TestCase):
     def test_a_mover_waits_rather_than_push_the_car(self):
         sim = sim_with('[{"kind": "pedestrian", "route": [(30, -6), (30, 6)]}]', car_init="[30, 1, 0]")

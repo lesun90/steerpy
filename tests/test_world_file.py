@@ -25,8 +25,13 @@ class PathEdits(unittest.TestCase):
                 after = world_file.with_path(before, SQUARE)
                 self.assertEqual(read(after).waypoints, SQUARE)
                 self.assertEqual(read(after).road_width, read(before).road_width)
-                rest = before[before.index("]\nroad_width"):].split("car_init")[0]
-                self.assertIn(rest, after)
+                # the text around the last `waypoints = ...`, the one that counts, stays as it was
+                found = world_file._find(before, "waypoints")
+                lines = before.splitlines(keepends=True)
+                above = "".join(lines[:found.lineno - 1])
+                below = "".join(lines[found.end_lineno:]).split("car_init")[0]
+                self.assertTrue(after.startswith(above))
+                self.assertIn(below, after)
 
     def test_the_car_starts_on_the_path_and_faces_along_it(self):
         source = world_file.with_path(PART1["world_config.py"], SQUARE)

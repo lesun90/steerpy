@@ -33,41 +33,71 @@ loop = True    # back to the first point
 
 # things that move: each one a kind ("car" or
 # "pedestrian") and a route of points
-# (x, y, speed) it follows, speed in m/s.
-# SCENE picks one of the two scenes below
-SCENE = "FOLLOW"
+# (x, y, speed), speed in m/s. A point
+# (x, y, speed, wait_s) also stands there for
+# wait_s seconds. A route of two points that
+# loops goes back and forth. SCENARIO picks
+# one of SCENARIOS below; the Scenario menu
+# on the page sets it too
+SCENARIO = "Stop and go"
 
 # a car ahead, around and around the road, 30
-# m ahead at the start. It slows down and
-# speeds up: its speed at each waypoint, from
-# (30, 35) on
-LEAD_SPEEDS = [4, 4, 3, 2, 2, 3, 3, 3,
-               4, 4, 4, 3, 1.5, 1.5,
-               3, 4, 4, 3, 3, 4, 4, 4]
-FOLLOW = [
-    {"kind": "car", "loop": True,
-     "route": [(x, y, speed) for (x, y), speed
-               in zip(waypoints[3:] + waypoints[:3],
-                      LEAD_SPEEDS)]},
+# m ahead at the start. It slows down, stops
+# twice (3 and 4 seconds), and goes again, as
+# in a traffic jam
+STOP_AND_GO = [
+    {"kind": "car", "loop": True, "route": [
+        (30, 35, 4), (20, 35, 4), (10, 35, 2),
+        (0, 35, 0.5, 3), (-10, 35, 3),
+        (-20, 35, 4), (-30, 25, 3), (-30, 10, 3),
+        (-20, 0, 4), (-10, 0, 4), (0, 0, 4),
+        (10, 0, 2), (20, 0, 0.5, 4), (30, 0, 3),
+        (40, 0, 4), (50, 0, 4), (60, 0, 4),
+        (70, 10, 3), (70, 25, 3), (60, 35, 4),
+        (50, 35, 4), (40, 35, 4)]},
 ]
 
-# three pedestrians crossing the road at x =
-# 0, from the car's right, one after
-# another, at WALK_SPEED m/s. They walk from
-# the start of the run, from far enough off
-# the road that they reach it about when the
-# car does
+# two crosswalks: at x = 0 on the top street,
+# and at x = 20 on the bottom one. People
+# cross back and forth at WALK_SPEED m/s, and
+# wait at the curb (6 m from the middle of
+# the road) before they cross again. Each
+# sets off at its own time (start_s)
 WALK_SPEED = 1.0
-CROSSING = [
-    {"kind": "pedestrian", "speed": WALK_SPEED,
-     "route": [(0, 50), (0, 29)]},
-    {"kind": "pedestrian", "speed": WALK_SPEED,
-     "route": [(1.2, 53), (1.2, 29)]},
-    {"kind": "pedestrian", "speed": WALK_SPEED,
-     "route": [(-1, 55.5), (-1, 29)]},
+CROSSWALK = [
+    {"kind": "pedestrian", "loop": True,
+     "start_s": 6, "route": [
+         (0, 41, WALK_SPEED, 4),
+         (0, 29, WALK_SPEED, 6)]},
+    {"kind": "pedestrian", "loop": True,
+     "start_s": 9, "route": [
+         (1.2, 29, WALK_SPEED, 7),
+         (1.2, 41, WALK_SPEED, 3)]},
+    {"kind": "pedestrian", "loop": True,
+     "start_s": 4, "route": [
+         (-1, 41, WALK_SPEED * 1.3, 9),
+         (-1, 29, WALK_SPEED * 1.3, 2)]},
+    {"kind": "pedestrian", "loop": True,
+     "start_s": 20, "route": [
+         (20, -6, WALK_SPEED, 5),
+         (20, 6, WALK_SPEED, 5)]},
+    {"kind": "pedestrian", "loop": True,
+     "start_s": 26, "route": [
+         (21.5, 6, WALK_SPEED * 0.8, 8),
+         (21.5, -6, WALK_SPEED * 0.8, 4)]},
 ]
 
-if SCENE == "FOLLOW":
-    moving_obstacles = FOLLOW
-else:
-    moving_obstacles = CROSSING
+# one person steps out across the top street
+# at x = 0, from the curb on the car's right,
+# as soon as the car is 20 m from them
+SUDDEN_CROSSING = [
+    {"kind": "pedestrian", "speed": 1.4,
+     "trigger_m": 20, "route": [(0, 29), (0, 42)]},
+]
+
+SCENARIOS = {
+    "Stop and go": STOP_AND_GO,
+    "Crosswalk": CROSSWALK,
+    "Sudden crossing": SUDDEN_CROSSING,
+}
+moving_obstacles = SCENARIOS[SCENARIO]

@@ -5,6 +5,7 @@ import math
 import pathlib
 import re
 import unittest
+from statistics import mean
 
 from core.simulation import CAR_MODELS
 from tests.helpers import simulate
@@ -173,40 +174,45 @@ class LessonTest(unittest.TestCase):
         self.assertGreater(one.car.x, 30, "stopped at the divider")
 
     def test_part_4b_follows_the_car_ahead(self):
-        sim = lesson("part-4b")
-        gaps, speeds = follow(sim, 30)
+        sim = lesson("part-4b")               # SCENARIO = "Stop and go"
+        gaps, speeds = follow(sim, 60)
         self.assertIsNone(sim.last_contact)
-        self.assertGreater(min(gaps), 5, "keeps a gap")
-        self.assertLess(min(speeds[600:]), 3.5, "slows down with the car ahead")
+        self.assertGreater(min(gaps), 3, "keeps a gap, even behind the car ahead when it stops")
+        self.assertLess(min(speeds[600:]), 1, "slows down to a crawl when the car ahead stops")
 
     def test_part_4b_stops_for_the_pedestrians(self):
-        sim = suggestion("part-4b", 1)        # SCENE = "CROSSING"
-        stopped = 0.0
-        for _ in range(32 * 60):
-            sim.step()
-            if abs(sim.car.speed) < 0.1:
-                stopped += 1 / 60
-        self.assertIsNone(sim.last_contact)
-        self.assertGreater(stopped, 5, "stands still while they are in the lane")
-        self.assertLess(sim.car.x, -5, "and goes on once they are across")
+        for number, seconds in ((1, 40), (3, 30)):      # "Crosswalk", "Sudden crossing"
+            sim = suggestion("part-4b", number)
+            stopped = 0.0
+            for _ in range(seconds * 60):
+                sim.step()
+                if abs(sim.car.speed) < 0.1:
+                    stopped += 1 / 60
+            with self.subTest(number):
+                self.assertIsNone(sim.last_contact)
+                self.assertGreater(stopped, 2, "stands still while someone is in the lane")
+                self.assertLess(sim.car.x, -5, "and goes on once they are across")
 
     def test_part_4b_suggestions_do_what_they_say(self):
-        blind, _, close = (suggestion("part-4b", number) for number in (0, 1, 2))
+        blind, close = suggestion("part-4b", 0), suggestion("part-4b", 2)
         follow(blind, 30)
         self.assertIsNotNone(blind.last_contact, "one speed runs into the car ahead")
-        gaps, _ = follow(close, 30)
+        gaps, _ = follow(close, 30, moving=2.5)
         self.assertIsNone(close.last_contact)
-        default_gaps, _ = follow(lesson("part-4b"), 30)
-        self.assertLess(min(gaps), min(default_gaps) - 3, "a shorter TIME_GAP follows closer")
+        default_gaps, _ = follow(lesson("part-4b"), 30, moving=2.5)
+        self.assertLess(mean(gaps), mean(default_gaps) - 2, "a shorter TIME_GAP follows closer")
 
 
-def follow(sim, seconds):
+def follow(sim, seconds, moving=None):
     """Run, and return the gap to the car ahead (meters between their middles, less half of each
-    length) and the car's speed, at every step."""
+    length) and the car's speed, at every step; with moving, only after 10 s and while the car
+    ahead drives faster than that (m/s)."""
     gaps, speeds = [], []
-    for _ in range(round(seconds * 60)):
+    for step in range(round(seconds * 60)):
         sim.step()
         ahead = sim.movers[0]
+        if moving is not None and (step < 600 or ahead.speed <= moving):
+            continue
         gaps.append(math.dist((sim.car.x, sim.car.y), (ahead.x, ahead.y)) - (sim.car.length + ahead.length) / 2)
         speeds.append(sim.car.speed)
     return gaps, speeds

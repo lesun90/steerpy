@@ -26,10 +26,19 @@ def with_path(source, waypoints, closed=True):
 
 def with_obstacles(source, obstacles):
     """obstacles: [(x, y, length, width, heading_deg), ...]"""
-    if not obstacles:
-        return _set(source, "obstacles", "[]") if _find(source, "obstacles") else source
-    rows = "".join("    (" + ", ".join(f"{value:g}" for value in row) + "),\n" for row in obstacles)
-    return _set(source, "obstacles", f"[\n{rows}]")
+    return _with_rectangles(source, "obstacles", obstacles)
+
+
+def with_crosswalks(source, crosswalks):
+    """crosswalks: [(x, y, length, width, heading_deg), ...], length across the road"""
+    return _with_rectangles(source, "crosswalks", crosswalks)
+
+
+def _with_rectangles(source, name, rows):
+    if not rows:
+        return _set(source, name, "[]") if _find(source, name) else source
+    text = "".join("    (" + ", ".join(f"{value:g}" for value in row) + "),\n" for row in rows)
+    return _set(source, name, f"[\n{text}]")
 
 
 # the keys of a moving obstacle, in the order they are written; those at their usual value are left out

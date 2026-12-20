@@ -3,6 +3,7 @@ import { fitCanvas } from './dom.js';
 import { drawLook } from './obstacle-looks.js';
 import { drawMoverLook } from './mover-looks.js';
 import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
+import { ZEBRA_BAR_M, zebraBars } from './zebra.js';
 
 const RADIANS = Math.PI / 180;
 const INK = '#2a2b29';
@@ -12,10 +13,11 @@ const THIN_LINE = 0.1;             // meters: without dark edges, so that many l
 
 /**
  * camera: {x, y, scale}, the point in the middle in meters and the pixels per meter.
- * edit: the track while it is being edited, to show instead of the world's: { path, obstacles, picked,
- * movers, moverPicked }, obstacles as [x, y, length, width, heading_deg], movers as world_config.py has
- * them, and picked and moverPicked the index of the chosen one. Then there is no car, but the line it
- * drove stays as a faint one, to fit the path to; each moving obstacle stands at the start of its route.
+ * edit: the track while it is being edited, to show instead of the world's: { path, obstacles, crosswalks,
+ * picked, movers, moverPicked }, obstacles and crosswalks as [x, y, length, width, heading_deg], movers as
+ * world_config.py has them, picked [list, index] of the chosen obstacle or crosswalk, and moverPicked the
+ * index of the chosen mover. Then there is no car, but the line it drove stays as a faint one, to fit the
+ * path to; each moving obstacle stands at the start of its route.
  */
 export function drawTopView(canvas, player, camera, edit = null) {
   const area = fitCanvas(canvas);
@@ -24,9 +26,10 @@ export function drawTopView(canvas, player, camera, edit = null) {
   const { ctx, width, height } = area;
   const pixel = 1 / camera.scale;
   const path = edit?.path;
-  const obstacles = edit
-    ? edit.obstacles.map(([x, y, length, width, heading_deg]) => ({ x, y, length, width, heading_deg }))
-    : world.obstacles;
+  const rectangle = ([x, y, length, width, heading_deg]) => ({ x, y, length, width, heading_deg });
+  const obstacles = edit ? edit.obstacles.map(rectangle) : world.obstacles;
+  const crosswalks = edit ? edit.crosswalks.map(rectangle) : world.crosswalks ?? [];
+  const isPicked = (list, i) => edit?.picked[0] === list && edit.picked[1] === i;
 
   ctx.save();
   ctx.translate(width / 2, height / 2);
@@ -35,7 +38,8 @@ export function drawTopView(canvas, player, camera, edit = null) {
   ctx.lineJoin = ctx.lineCap = 'round';   // a line of two points close together is a dot
   drawGrid(ctx, camera, width * pixel, height * pixel);
   drawRoad(ctx, path ?? world.path, world, pixel);
-  obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, world.obstacle_type, pixel, i === edit?.picked));
+  crosswalks.forEach((crosswalk, i) => drawCrosswalk(ctx, crosswalk, pixel, isPicked('crosswalks', i), Boolean(edit)));
+  obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, world.obstacle_type, pixel, isPicked('obstacles', i)));
   if (edit) edit.movers.forEach((mover, i) => drawRoute(ctx, mover, i, pixel, i === edit.moverPicked));
   else if (state) state.movers.forEach(([x, y, heading, speed, walked], i) => {
     drawMover(ctx, world.moving_obstacles[i], i, { x, y, heading, speed, walked }, pixel);
@@ -124,6 +128,25 @@ function drawObstacle(ctx, { x, y, length, width, heading_deg }, type, pixel, pi
     const edge = [[-length / 2, -width / 2], [length / 2, -width / 2], [length / 2, width / 2], [-length / 2, width / 2]];
     if (picked) stroke(ctx, edge, '#f07a3a', 5 * pixel, true);
     stroke(ctx, edge, INK, 1.5 * pixel, true);
+  });
+}
+
+/**
+ * White bars across the walking direction, as on a zebra crossing: each bar runs along the road (the
+ * crosswalk's width), and people step from bar to bar along its length. In the editor it has an edge.
+ */
+function drawCrosswalk(ctx, { x, y, length, width, heading_deg }, pixel, picked = false, editing = false) {
+  inPlace(ctx, x, y, heading_deg, () => {
+    const bar = Math.min(ZEBRA_BAR_M, length);
+    ctx.fillStyle = '#fbfaf4';
+    for (const at of zebraBars(length)) ctx.fillRect(at - bar / 2, -width / 2, bar, width);
+    const edge = [[-length / 2, -width / 2], [length / 2, -width / 2], [length / 2, width / 2], [-length / 2, width / 2]];
+    if (picked) stroke(ctx, edge, '#f07a3a', 4 * pixel, true);
+    else if (editing) {
+      ctx.setLineDash([4 * pixel, 3 * pixel]);
+      stroke(ctx, edge, FAINT, 1.2 * pixel, true);
+      ctx.setLineDash([]);
+    }
   });
 }
 

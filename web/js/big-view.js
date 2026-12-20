@@ -1,4 +1,4 @@
-// The enlarged top view: the live picture, or the track editor (path and obstacles). Drag to move, scroll or pinch to zoom.
+// The enlarged top view: the live picture, or the track editor (path, obstacles, crosswalks and movers). Drag to move, scroll or pinch to zoom.
 import { $, clamp } from './dom.js';
 import { drawTopView, fitCamera } from './topview.js';
 import { onDrag } from './gestures.js';
@@ -9,30 +9,36 @@ const MIN_POINTS = 4;
 const round = value => Math.round(value * 10) / 10;
 const STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 const NEW_OBSTACLE = [2, 1.2];   // length and width in meters, about the size of the sandbox's obstacles
+const CROSSWALK_WIDTH_M = 4;     // a new crosswalk, along the road; its length is across the road, the road's width
 const TURN_DEG = 15;
-const SIZE_M = [0.2, 50];        // the smallest and largest length or width of an obstacle
+const SIZE_M = [0.2, 50];        // the smallest and largest length or width of an obstacle or crosswalk
 const GRIP_PX = 20;              // the resize grip stays at least this far from the middle of a small obstacle
+const CROSSWALK_HANDLE_PX = 22;  // a crosswalk's handle, out from its middle, where a waypoint often is
 const SIZE_STEP_M = 0.5;         // the arrow keys on the grip
 const RADIANS = Math.PI / 180;
-const HINT = 'Drag points and obstacles. Click the path to add a point.';
+const HINT = 'Drag points, obstacles and crosswalks. Click the path to add a point.';
 const MOVER_STEP_M = 10;         // a new moving obstacle's route, and a point added at the end of one
 const SPEED_LIMITS = [0, 30];    // m/s, for the speed field
 const CURSORS = ['ew-resize', 'nesw-resize', 'ns-resize', 'nwse-resize'];
+const NONE = [null, -1];
+const HANDLES = { points: 'handles', obstacles: 'obstacleHandles', crosswalks: 'crosswalkHandles' };
+const NAMES = { obstacles: 'Obstacle', crosswalks: 'Crosswalk' };
 /** Heading in degrees, from -180 up to 180. */
 const heading = degrees => ((Math.round(degrees) + 180) % 360 + 360) % 360 - 180;
 
 export class BigView {
-  /** onSave(changes): called when the reader is done, with { waypoints, obstacles } for those that changed, or null */
+  /** onSave(changes): called when the reader is done, with { waypoints, obstacles, crosswalks, moving_obstacles } for those that changed, or null */
   constructor(player, onSave) {
     this.player = player;
     this.onSave = onSave;
     this.camera = null;
     this.points = null;          // the waypoints while editing, else null
     this.obstacles = null;       // [x, y, length, width, heading_deg] while editing, else null
+    this.crosswalks = null;      // the same, length across the road
     this.movers = null;          // moving obstacles as world_config.py has them, route [[x, y, speed], ...]
     this.path = null;            // the road through them, from Python
     this.selected = -1;          // a point
-    this.picked = -1;            // an obstacle
+    this.picked = NONE;          // an obstacle or a crosswalk: ['obstacles' or 'crosswalks', index]
     this.mover = [-1, -1];       // a moving obstacle, and the point of its route
     this.undoList = [];
     this.pointer = null;         // where the mouse is, in meters
@@ -54,6 +60,7 @@ export class BigView {
     $('removePoint').addEventListener('click', () => this._remove());
     $('addPoint').addEventListener('click', () => this._addAfter(this.selected));
     $('addObstacle').addEventListener('click', () => this._addObstacle());
+    $('addCrosswalk').addEventListener('click', () => this._addCrosswalk());
     $('turnObstacle').addEventListener('click', () => this._turn(TURN_DEG));
     $('addCar').addEventListener('click', () => this._addMover('car'));
     $('addPedestrian').addEventListener('click', () => this._addMover('pedestrian'));
@@ -69,18 +76,19 @@ export class BigView {
 
   /**
    * Show the live view, or the editor when there are waypoints to edit.
-   * obstacles: [x, y, length, width, heading_deg] each. movers: as world.moving_obstacles has them.
+   * obstacles, crosswalks: [x, y, length, width, heading_deg] each. movers: as world.moving_obstacles has them.
    */
-  show(waypoints = null, obstacles = [], movers = []) {
+  show(waypoints = null, obstacles = [], movers = [], crosswalks = []) {
     hideToast();                 // it would cover part of the path
     this.cameFrom = document.activeElement;
     this.points = waypoints && waypoints.map(point => [...point]);
     this.obstacles = waypoints && obstacles.map(row => [...row]);
+    this.crosswalks = waypoints && crosswalks.map(row => [...row]);
     this.movers = waypoints && movers.map(mover => ({ ...mover, route: mover.route.map(point => [...point]) }));
     this.original = this._text();
     this.path = waypoints && this.player.world.path;
     this.selected = -1;
-    this.picked = -1;
+    this.picked = NONE;
     this.mover = [-1, -1];
     this.undoList = [];
     $('bigView').classList.toggle('editing', this.editing);
@@ -100,16 +108,17 @@ export class BigView {
 
   close(keep) {
     if (!this.open) return;
-    const { points: waypoints, obstacles, movers } = this;
+    const { points: waypoints, obstacles, crosswalks, movers } = this;
     const before = JSON.parse(this.original);
     $('bigView').hidden = true;
     for (const part of this.covered) part.inert = false;
-    this.points = this.obstacles = this.movers = null;
+    this.points = this.obstacles = this.crosswalks = this.movers = null;
     this.cameFrom?.focus();
     if (!waypoints) return;
     const changes = {};
     if (JSON.stringify(waypoints) !== JSON.stringify(before.points)) changes.waypoints = waypoints;
     if (JSON.stringify(obstacles) !== JSON.stringify(before.obstacles)) changes.obstacles = obstacles;
+    if (JSON.stringify(crosswalks) !== JSON.stringify(before.crosswalks)) changes.crosswalks = crosswalks;
     if (JSON.stringify(movers) !== JSON.stringify(before.movers)) changes.moving_obstacles = movers;
     this.onSave(keep && Object.keys(changes).length ? changes : null);
   }
@@ -119,7 +128,7 @@ export class BigView {
     if (!this.open || !this.camera) return;
     drawTopView($('bigCanvas'), this.player, this.camera,
       this.path && this.editing
-        ? { path: this.path, obstacles: this.obstacles, picked: this.picked, movers: this.movers, moverPicked: this.mover[0] }
+        ? { path: this.path, obstacles: this.obstacles, crosswalks: this.crosswalks, picked: this.picked, movers: this.movers, moverPicked: this.mover[0] }
         : null);
     if (this.editing) return;
     const { state } = this.player;
@@ -199,7 +208,10 @@ export class BigView {
     if (this.previewAgain && this.points) this._preview();
   }
 
-  _text() { return JSON.stringify({ points: this.points, obstacles: this.obstacles, movers: this.movers }); }
+  _text() { return JSON.stringify({ points: this.points, obstacles: this.obstacles, crosswalks: this.crosswalks, movers: this.movers }); }
+
+  /** The chosen obstacle or crosswalk, [x, y, length, width, heading_deg], or undefined. */
+  _rectangle() { return this[this.picked[0]]?.[this.picked[1]]; }
 
   _remember() { this.undoList.push(this._text()); }
 
@@ -209,17 +221,19 @@ export class BigView {
   }
 
   _undo() {
-    const { points, obstacles, movers } = JSON.parse(this.undoList.pop());
+    const { points, obstacles, crosswalks, movers } = JSON.parse(this.undoList.pop());
     this.points.splice(0, Infinity, ...points);
     this.obstacles.splice(0, Infinity, ...obstacles);
+    this.crosswalks.splice(0, Infinity, ...crosswalks);
     this.movers.splice(0, Infinity, ...movers);
-    this.selected = this.picked = -1;
+    this.selected = -1;
+    this.picked = NONE;
     this.mover = [-1, -1];
     this._showHandles();
     this._preview();
   }
 
-  /** Remove the chosen point or obstacle. For a moving obstacle: a point of its route, or all of it when its route has no point to spare. */
+  /** Remove the chosen point, obstacle or crosswalk. For a moving obstacle: a point of its route, or all of it when its route has no point to spare. */
   _remove() {
     const [m, k] = this.mover;
     if (m >= 0) {
@@ -236,10 +250,11 @@ export class BigView {
       this._focus();
       return;
     }
-    if (this.picked >= 0) {
+    if (this._rectangle()) {
       this._remember();
-      this.obstacles.splice(this.picked, 1);
-      this.picked = Math.min(this.picked, this.obstacles.length - 1);
+      const [name, i] = this.picked, list = this[name];
+      list.splice(i, 1);
+      this.picked = list.length ? [name, Math.min(i, list.length - 1)] : NONE;
       this._showHandles();
       this._focus();
       return;
@@ -271,7 +286,8 @@ export class BigView {
       if (distance < best) [best, nearest] = [distance, i];
     });
     if (best > Math.max(5, 14 / this.camera.scale)) {
-      this.selected = this.picked = -1;      // a click on the empty ground lets go of the chosen one
+      this.selected = -1;                    // a click on the empty ground lets go of the chosen one
+      this.picked = NONE;
       this.mover = [-1, -1];
       this._place();
       return;
@@ -308,7 +324,7 @@ export class BigView {
     this._remember();
     this.points.splice(index, 0, [round(x), round(y)]);
     this.selected = index;
-    this.picked = -1;
+    this.picked = NONE;
     this.mover = [-1, -1];
     this._showHandles();
     this._focus();
@@ -319,7 +335,29 @@ export class BigView {
   _addObstacle() {
     this._remember();
     this.obstacles.push([round(this.camera.x), round(this.camera.y), ...NEW_OBSTACLE, 0]);
-    this.picked = this.obstacles.length - 1;
+    this._chooseLast('obstacles');
+  }
+
+  /** A new crosswalk across the road, at the point of the path nearest the middle of the view. */
+  _addCrosswalk() {
+    const { camera, path } = this;
+    let nearest = 0, best = Infinity;
+    path.forEach(([x, y], i) => {
+      const distance = Math.hypot(x - camera.x, y - camera.y);
+      if (distance < best) [best, nearest] = [distance, i];
+    });
+    const [x, y] = path[nearest];
+    const [ax, ay] = path[Math.max(0, nearest - 1)], [bx, by] = path[Math.min(path.length - 1, nearest + 1)];
+    // its length goes across the road, so it faces a quarter turn from the road
+    const across = heading(Math.atan2(by - ay, bx - ax) / RADIANS + 90);
+    this._remember();
+    this.crosswalks.push([round(x), round(y), round(this.player.world.width), CROSSWALK_WIDTH_M, across]);
+    this._chooseLast('crosswalks');
+  }
+
+  /** Choose the last one of this list, which was just added. */
+  _chooseLast(name) {
+    this.picked = [name, this[name].length - 1];
     this.selected = -1;
     this.mover = [-1, -1];
     this._showHandles();
@@ -337,7 +375,8 @@ export class BigView {
       route: [[round(x - half), y, speed], [round(x + half), y, speed]],
     });
     this.mover = [this.movers.length - 1, 0];
-    this.selected = this.picked = -1;
+    this.selected = -1;
+    this.picked = NONE;
     this._showHandles();
     this._focus();
   }
@@ -352,19 +391,19 @@ export class BigView {
   }
 
   _turn(degrees) {
-    const obstacle = this.obstacles[this.picked];
-    if (!obstacle) return;
+    const rectangle = this._rectangle();
+    if (!rectangle) return;
     this._remember();
-    obstacle[4] = heading(obstacle[4] + degrees);
+    rectangle[4] = heading(rectangle[4] + degrees);
     this._place();
   }
 
-  /** The corner grip of the chosen obstacle: dragging it, or its arrow keys, change the length and width. */
+  /** The corner grip of the chosen obstacle or crosswalk: dragging it, or its arrow keys, change the length and width. */
   _grip(button) {
     const resize = (length, width) => {
-      const obstacle = this.obstacles[this.picked];
-      obstacle[2] = round(clamp(length, ...SIZE_M));
-      obstacle[3] = round(clamp(width, ...SIZE_M));
+      const rectangle = this._rectangle();
+      rectangle[2] = round(clamp(length, ...SIZE_M));
+      rectangle[3] = round(clamp(width, ...SIZE_M));
       this._place();
     };
     button.addEventListener('pointerdown', event => {
@@ -372,10 +411,10 @@ export class BigView {
       button.focus();
       button.setPointerCapture(event.pointerId);
       const before = this._text();
-      const [, , length, width, degrees] = this.obstacles[this.picked];
+      const [, , length, width, degrees] = this._rectangle();
       const start = this._toMeters(event.clientX, event.clientY);
       const [cos, sin] = [Math.cos(degrees * RADIANS), Math.sin(degrees * RADIANS)];
-      // from where it was grabbed, so that a grip pushed out of a small obstacle does not jump
+      // from where it was grabbed, so that a grip pushed out of a small one does not jump
       const move = ({ clientX, clientY }) => {
         const box = $('bigArea').getBoundingClientRect();
         const [x, y] = this._toMeters(clamp(clientX, box.left, box.right), clamp(clientY, box.top, box.bottom));
@@ -392,11 +431,11 @@ export class BigView {
     });
     button.addEventListener('keydown', event => {
       const step = STEPS[event.key];
-      const obstacle = this.obstacles?.[this.picked];
-      if (step && obstacle) {
+      const rectangle = this._rectangle();
+      if (step && rectangle) {
         this._remember();
-        resize(obstacle[2] + step[0] * SIZE_STEP_M, obstacle[3] + step[1] * SIZE_STEP_M);
-      } else if (obstacle && event.key.toLowerCase() === 'r') {
+        resize(rectangle[2] + step[0] * SIZE_STEP_M, rectangle[3] + step[1] * SIZE_STEP_M);
+      } else if (rectangle && event.key.toLowerCase() === 'r') {
         this._turn(event.shiftKey ? -TURN_DEG : TURN_DEG);
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         this._remove();
@@ -409,13 +448,12 @@ export class BigView {
   _focus() {
     const [m, k] = this.mover;
     if (m >= 0) this._moverHandles().find(handle => handle.dataset.at === `${m} ${k}`)?.focus();
-    else if (this.picked >= 0) $('obstacleHandles').children[this.picked]?.focus();
+    else if (this._rectangle()) $(HANDLES[this.picked[0]]).children[this.picked[1]]?.focus();
     else $('handles').children[this.selected]?.focus();
   }
 
   _showHandles() {
-    $('handles').replaceChildren(...(this.points ?? []).map((_, i) => this._handle(i, false)));
-    $('obstacleHandles').replaceChildren(...(this.obstacles ?? []).map((_, i) => this._handle(i, true)));
+    for (const [name, id] of Object.entries(HANDLES)) $(id).replaceChildren(...(this[name] ?? []).map((_, i) => this._handle(i, name)));
     $('moverHandles').replaceChildren(...(this.movers ?? []).flatMap((mover, m) => mover.route.map((_, k) => this._moverHandle(m, k))));
     this._place();
   }
@@ -432,10 +470,11 @@ export class BigView {
     };
     button.addEventListener('focus', () => {
       this.mover = [m, k];
-      this.selected = this.picked = -1;
+      this.selected = -1;
+      this.picked = NONE;
       this._place();
     });
-    this._draggable(button, moveTo);
+    this._draggable(button, moveTo, () => this.movers[m].route[k]);
     button.addEventListener('keydown', event => {
       const step = STEPS[event.key];
       if (step) {
@@ -451,16 +490,21 @@ export class BigView {
     return button;
   }
 
-  /** Dragging the button moves it with the pointer: moveTo(x, y) in meters. One drag is one step to undo. */
-  _draggable(button, moveTo) {
+  /**
+   * Dragging the button moves what it holds as far as the pointer moves: moveTo(x, y) in meters, from where it
+   * is, from() = [x, y]. So a handle that sits out from its middle does not jump. One drag is one step to undo.
+   */
+  _draggable(button, moveTo, from) {
     button.addEventListener('pointerdown', event => {
       event.stopPropagation();
       button.focus();
       button.setPointerCapture(event.pointerId);
       const before = this._text();
+      const start = this._toMeters(event.clientX, event.clientY), [x0, y0] = from();
       const move = ({ clientX, clientY }) => {
         const box = $('bigArea').getBoundingClientRect();
-        moveTo(...this._toMeters(clamp(clientX, box.left, box.right), clamp(clientY, box.top, box.bottom)));
+        const [x, y] = this._toMeters(clamp(clientX, box.left, box.right), clamp(clientY, box.top, box.bottom));
+        moveTo(x0 + x - start[0], y0 + y - start[1]);
       };
       const end = () => {
         button.removeEventListener('pointermove', move);
@@ -472,28 +516,30 @@ export class BigView {
     });
   }
 
-  /** The button that moves point i, or obstacle i. */
-  _handle(i, isObstacle) {
+  /** The button that moves item i of this list: 'points', 'obstacles' or 'crosswalks'. */
+  _handle(i, name) {
     const button = Object.assign(document.createElement('button'), { type: 'button' });
-    const list = () => (isObstacle ? this.obstacles : this.points);
+    const isPoint = name === 'points';
+    const list = () => this[name];
     const moveTo = (x, y) => {
       list()[i].splice(0, 2, round(x), round(y));
-      if (isObstacle) this._place();
-      else this._changed();
+      if (isPoint) this._changed();
+      else this._place();
     };
     button.addEventListener('focus', () => {
-      [this.selected, this.picked] = isObstacle ? [-1, i] : [i, -1];
+      this.selected = isPoint ? i : -1;
+      this.picked = isPoint ? NONE : [name, i];
       this.mover = [-1, -1];
       this._place();
     });
-    this._draggable(button, moveTo);
+    this._draggable(button, moveTo, () => list()[i]);
     button.addEventListener('keydown', event => {
       const step = STEPS[event.key];
       if (step) {
         this._remember();
         const [x, y] = list()[i];
         moveTo(x + step[0], y + step[1]);
-      } else if (isObstacle && event.key.toLowerCase() === 'r') {
+      } else if (!isPoint && event.key.toLowerCase() === 'r') {
         this._turn(event.shiftKey ? -TURN_DEG : TURN_DEG);
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         this._remove();
@@ -504,13 +550,13 @@ export class BigView {
     return button;
   }
 
-  /** The resize grip at the corner of the chosen obstacle, front left; out from the middle when the obstacle is small. */
+  /** The resize grip at the corner of the chosen obstacle or crosswalk, front left; out from the middle when it is small. */
   _placeGrip(put) {
     const grip = $('resizeObstacle');
-    const obstacle = this.obstacles[this.picked];
-    grip.hidden = !obstacle;
-    if (!obstacle) return;
-    const [x, y, length, width, degrees] = obstacle;
+    const rectangle = this._rectangle();
+    grip.hidden = !rectangle;
+    if (!rectangle) return;
+    const [x, y, length, width, degrees] = rectangle;
     const [cos, sin] = [Math.cos(degrees * RADIANS), Math.sin(degrees * RADIANS)];
     const corner = [length / 2 * cos - width / 2 * sin, length / 2 * sin + width / 2 * cos];
     const away = Math.hypot(...corner);
@@ -518,7 +564,7 @@ export class BigView {
     put(grip, x + corner[0] * stretch, y + corner[1] * stretch);
     const screenDeg = Math.atan2(corner[1], corner[0]) / RADIANS;      // y is up on the screen too
     grip.style.cursor = CURSORS[Math.round(((screenDeg % 180) + 180) % 180 / 45) % 4];
-    grip.setAttribute('aria-label', `Size of obstacle ${this.picked + 1}: ${length} by ${width} m. `
+    grip.setAttribute('aria-label', `Size of ${NAMES[this.picked[0]].toLowerCase()} ${this.picked[1] + 1}: ${length} by ${width} m. `
       + 'Left and right arrows change the length, up and down the width. R turns it.');
   }
 
@@ -536,13 +582,20 @@ export class BigView {
       handle.classList.toggle('selected', i === this.selected);
       handle.setAttribute('aria-label', `Point ${i + 1} of ${this.points.length}, x ${x}, y ${y}${i ? '' : ', start'}`);
     });
-    [...$('obstacleHandles').children].forEach((handle, i) => {
-      const [x, y, length, breadth, degrees] = this.obstacles[i];
-      put(handle, x, y);
-      handle.classList.toggle('selected', i === this.picked);
-      handle.setAttribute('aria-label',
-        `Obstacle ${i + 1} of ${this.obstacles.length}, x ${x}, y ${y}, ${length} by ${breadth} m, heading ${degrees}°. R turns it.`);
-    });
+    for (const name of ['obstacles', 'crosswalks']) {
+      [...$(HANDLES[name]).children].forEach((handle, i) => {
+        const [x, y, length, breadth, degrees] = this[name][i];
+        if (name === 'obstacles') put(handle, x, y);
+        else {
+          // back along its length, away from the resize grip
+          const away = -Math.max(length / 4, CROSSWALK_HANDLE_PX / this.camera.scale);
+          put(handle, x + away * Math.cos(degrees * RADIANS), y + away * Math.sin(degrees * RADIANS));
+        }
+        handle.classList.toggle('selected', this.picked[0] === name && this.picked[1] === i);
+        handle.setAttribute('aria-label',
+          `${NAMES[name]} ${i + 1} of ${this[name].length}, x ${x}, y ${y}, ${length} by ${breadth} m, heading ${degrees}°. R turns it.`);
+      });
+    }
     const [m, k] = this.mover;
     for (const handle of this._moverHandles()) {
       const [i, j] = handle.dataset.at.split(' ').map(Number);
@@ -558,7 +611,8 @@ export class BigView {
     if (m >= 0 && document.activeElement !== $('moverSpeed')) $('moverSpeed').value = this.movers[m].route[k][2];
     $('undoPoint').disabled = !this.undoList.length;
     $('addPoint').disabled = this.selected < 0 && m < 0;
-    $('removePoint').disabled = this.picked < 0 && m < 0 && (this.selected < 0 || this.points.length <= MIN_POINTS);
-    $('turnObstacle').disabled = this.picked < 0;
+    const rectangle = Boolean(this._rectangle());
+    $('removePoint').disabled = !rectangle && m < 0 && (this.selected < 0 || this.points.length <= MIN_POINTS);
+    $('turnObstacle').disabled = !rectangle;
   }
 }

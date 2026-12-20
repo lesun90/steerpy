@@ -615,6 +615,40 @@ const flows = {
     await reader.click('#undo');
     await reader.until(original => window.steerpy.editor.getCode('world_config.py') === original, 5000, original);
 
+    // crosswalks: one lies across the road where the road is nearest the middle of the view; turn it,
+    // remove and undo, then save. Nothing crashes into it
+    const crosswalks = () => page.$$eval('#crosswalkHandles button', buttons => buttons.length);
+    await page.click('#editPath');
+    await reader.until(() => document.getElementById('bigView').classList.contains('editing') && !document.getElementById('bigView').hidden);
+    assert.equal(await crosswalks(), 0);
+    await page.click('#addCrosswalk');
+    assert.equal(await crosswalks(), 1);
+    assert.equal(await reader.hidden('resizeObstacle'), false);
+    const across = await page.evaluate(() => {
+      const view = window.steerpy.track.bigView, [x, y, length, , heading] = view.crosswalks[0];
+      const { path, width } = window.steerpy.player.world;
+      const near = path.reduce((best, p) => (Math.hypot(p[0] - x, p[1] - y) < Math.hypot(best[0] - x, best[1] - y) ? p : best));
+      const next = path[(path.indexOf(near) + 1) % path.length];
+      const road = Math.atan2(next[1] - near[1], next[0] - near[0]) * 180 / Math.PI;
+      return { off: Math.hypot(near[0] - x, near[1] - y), length, width, turn: Math.abs(((heading - road) % 180 + 180) % 180) };
+    });
+    assert(across.off < 0.2, `on the road: ${across.off} m off`);
+    assert.equal(across.length, Math.round(across.width * 10) / 10);
+    assert(Math.abs(across.turn - 90) < 12, `across the road: ${across.turn}°`);
+    await page.keyboard.press('r');
+    await page.click('#removePoint');
+    assert.equal(await crosswalks(), 0);
+    await page.click('#undoPoint');
+    assert.equal(await crosswalks(), 1);
+    await page.click('#closeBig');
+    await reader.until(() => /^Your crosswalks are saved in world_config/.test(document.getElementById('toastText').textContent));
+    await reader.until(() => window.steerpy.player.world.crosswalks.length === 1, 5000);
+    assert.match(await reader.code('world_config.py'), /^crosswalks = \[\n {4}\(-?[\d.]+, -?[\d.]+, [\d.]+, 4, -?\d+\),\n\]$/m);
+    assert.equal((await reader.player()).world.obstacles.length, 0);
+    await runs();
+    await reader.click('#undo');
+    await reader.until(original => window.steerpy.editor.getCode('world_config.py') === original, 5000, original);
+
     // a turn that the car cannot follow is reported
     await page.click('#editPath');
     await reader.until(() => document.getElementById('bigView').classList.contains('editing') && !document.getElementById('bigView').hidden);

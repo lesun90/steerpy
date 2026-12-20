@@ -1,4 +1,4 @@
-// The low-poly desert: sky, mesas, ground with the road, path line, rocks, cacti and obstacles.
+// The low-poly desert: sky, mesas, ground with the road and crosswalks, path line, rocks, cacti and obstacles.
 // Everything here is for looks. Heights come from Python through Ground.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -6,6 +6,7 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { makeObstacles } from './obstacles3d.js';
+import { ZEBRA_BAR_M, zebraBars } from './zebra.js';
 
 export const HAZE = 0xe6d3bf;
 const SKY = 0x86b3cc;
@@ -170,7 +171,7 @@ function groundGeometry(ground) {
   return geometry;
 }
 
-/** Sand with the road painted on it, seen from above. Bumps are paler, so that they can be seen coming. */
+/** Sand with the road and its crosswalks painted on it, seen from above. Bumps are paler, so that they can be seen coming. */
 function groundPicture(world, { x0, y0, spacing, columns, rows }, features, maxSize) {
   const width = (columns - 1) * spacing, height = (rows - 1) * spacing;
   const scale = Math.min(MAX_PIXELS_PER_M, maxSize / Math.max(width, height));
@@ -205,6 +206,17 @@ function groundPicture(world, { x0, y0, spacing, columns, rows }, features, maxS
   for (let i = 5; i >= 0; i--) stroke('rgba(246,224,192,.4)', world.width + 0.6 + i * 0.12);
   for (let i = 5; i >= 0; i--) stroke(world.terrain === 'bumpy' ? 'rgba(184,138,104,.45)' : 'rgba(194,150,116,.45)', world.width + i * 0.09 - 0.2);
   stroke('rgba(216,178,142,.35)', world.width * 0.5);
+
+  // paint, a little worn, so that it sits in the sand like the road
+  ctx.fillStyle = 'rgba(250,244,232,.88)';
+  for (const { x, y, length, width, heading_deg } of world.crosswalks ?? []) {
+    const bar = Math.min(ZEBRA_BAR_M, length);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(heading_deg * Math.PI / 180);
+    for (const at of zebraBars(length)) ctx.fillRect(at - bar / 2, -width / 2, bar, width);
+    ctx.restore();
+  }
 
   for (const [x, y, , radius, isRock] of features) {
     if (isRock) continue;

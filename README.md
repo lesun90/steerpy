@@ -90,7 +90,7 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 
 - `planner.py`: path/trajectory generation.
 - `controller.py`: steering/acceleration command from trajectory.
-- `world_config.py`: road, obstacles, terrain, and optional car initial state.
+- `world_config.py`: road, obstacles, crosswalks, terrain, and optional car initial state.
 - `simulate_one_step.py`: main per-step entry point (`simulate_one_step(car, world_model)`). It runs the planner `PLANNER_RATE_HZ` times a second (10) and the controller `CONTROLLER_RATE_HZ` times a second (60); between runs, the controller follows the last plan and the car keeps the last commands.
 - `car_config.py`: shared vehicle limits and dimensions.
 - The physics model (`src/car_models/*.py`): vehicle dynamics (`step(state, dt)`). Choose one of five in `Settings`.
@@ -121,7 +121,7 @@ To add one, also put `steerpy_lesson: <id>` in the post's front matter, which sh
 - `Pause`, and `Step` to advance exactly 1/60 s
 - `Restart run`: the car goes back to the start and your code stays
 - `Chase` / `Side`: where the camera is. Drag to look around.
-- `Track`: smooth or bumpy terrain (a few bumps and rocks), a `Scenario` (the lesson's own scenes, or a ready-made path), or `Edit path` to drag the points yourself. The same editor places obstacles: `Add obstacle` puts one in the middle of the view, drag it where you want it, drag the small square at its corner to change its size, `Turn` (or `R`, `Shift+R`) turns it 15°, and `Remove` or `Delete` takes it away. `Add car` and `Add pedestrian` put a moving obstacle in the middle of the view, with a route of two points: drag the points, `Add point` adds one after the chosen point, and `Speed here` sets the speed at the chosen point. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
+- `Track`: smooth or bumpy terrain (a few bumps and rocks), a `Scenario` (the lesson's own scenes, or a ready-made path), or `Edit path` to drag the points yourself. The same editor places obstacles: `Add obstacle` puts one in the middle of the view, drag it where you want it, drag the small square at its corner to change its size, `Turn` (or `R`, `Shift+R`) turns it 15°, and `Remove` or `Delete` takes it away. `Add crosswalk` paints one across the road where the road is nearest the middle of the view, as wide as the road; it moves, resizes and turns like an obstacle. `Add car` and `Add pedestrian` put a moving obstacle in the middle of the view, with a route of two points: drag the points, `Add point` adds one after the chosen point, and `Speed here` sets the speed at the chosen point. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
 - Drag the top view to look around, and scroll or pinch to zoom; let go and it comes back to the car, a little ahead of it, and a double click goes back to the usual zoom. The planner's dots are green where it asks the car to speed up and red where it asks it to slow down, as is its strip in the 3D view.
 - The button on the top view makes it larger. There you can drag and zoom.
 - `Settings`: who drives, simulation speed, physics model, car size and limits, sensors, a random track (sandbox only), and the log
@@ -197,6 +197,10 @@ obstacles = [
 ]
 obstacle_type = "tires"   # optional; "crates" if left out. Also "concrete", "plastic", "hay", "drums", "striped"
 
+crosswalks = [            # optional
+    (0, -10, 9, 4, 90),   # (x, y, length, width, heading_deg), length across the road
+]
+
 moving_obstacles = [      # optional
     {"kind": "car", "route": [(-15, -12), (15, -12, 3), (15, 8)], "speed": 5},
     {"kind": "pedestrian", "route": [(0, -16), (0, -4)], "trigger_m": 15},
@@ -206,6 +210,8 @@ car_init = [-15.0, -10.0, 0.0, 0.0, 0.0]  # optional
 ```
 
 Obstacles are solid and do not move. A car that drives into one stops, or scrapes along it and turns. The page then shows `Hit an obstacle`, and the log has the speed of the impact.
+
+Crosswalks are only paint: white bars on the road in the top view and the 3D view. Nothing crashes into them, and the car's code does not see them. A pedestrian crosses wherever its route goes.
 
 A moving obstacle follows its `route`, smoothed like the road. Each point is `(x, y)`, `(x, y, speed)` or `(x, y, speed, wait_s)`; the speed changes in a straight line from point to point, and a point without one has the obstacle's `speed` (5 m/s for a car, 1.4 for a pedestrian, if left out). At a point with `wait_s` it stands that many seconds each time it gets there. It stops at the end of its route, unless `"loop": True`; a route of two points that loops goes back and forth between them. Also optional: `length` and `width` (a car is 4.5 × 1.9 m, a pedestrian 0.5 × 0.7), `start_s` (seconds to wait first) and `trigger_m` (wait until the car is this close to the route's first point). It moves the same way on every run. It is solid, like an obstacle, and the LiDAR sees it; it never pushes the car, but waits until it can go on.
 

@@ -25,7 +25,7 @@ export class Track {
   constructor(player, actions) {
     this.player = player;
     this.actions = actions;
-    this.tracks = {};                 // name -> { waypoints, obstacles, whole: start from the original file, scenario }
+    this.tracks = {};                 // name -> { waypoints, obstacles, crosswalks, moving_obstacles, whole: start from the original file, scenario }
     this.bigView = new BigView(player, changes => this._finishEditing(changes));
 
     $('terrain').addEventListener('click', event => {
@@ -53,7 +53,7 @@ export class Track {
       this.tracks[ownName()] = { ...original, whole: true };
       if (!workspace.lesson) this.tracks['Default + obstacles'] = { ...original, obstacles: OBSTACLES, whole: true };
     }
-    for (const [name, waypoints] of Object.entries(PRESETS)) this.tracks[name] = { waypoints, obstacles: [], moving_obstacles: [] };
+    for (const [name, waypoints] of Object.entries(PRESETS)) this.tracks[name] = { waypoints, obstacles: [], crosswalks: [], moving_obstacles: [] };
     this.update();
   }
 
@@ -64,11 +64,11 @@ export class Track {
     choose($('terrain'), button => button.dataset.terrain === (world?.terrain ?? 'smooth'));
     for (const control of [...$('terrain').children, $('preset'), $('editPath'), $('randomize')]) control.disabled = !usable;
 
-    const text = ({ waypoints, obstacles, moving_obstacles: movers }) => JSON.stringify([waypoints, obstacles, movers ?? []]);
+    const text = ({ waypoints, obstacles, crosswalks, moving_obstacles: movers }) => JSON.stringify([waypoints, obstacles, crosswalks ?? [], movers ?? []]);
     const names = Object.keys(this.tracks);
     let name = ownName();        // until the tracks are known
     if (world && names.length) {
-      const now = text({ ...world, obstacles: world.obstacles.map(asRow) });
+      const now = text({ ...world, obstacles: world.obstacles.map(asRow), crosswalks: world.crosswalks.map(asRow) });
       name = names.find(each => text(this.tracks[each]) === now) ?? CUSTOM;
     }
     const options = names.includes(name) ? names : [...names, name];
@@ -80,16 +80,16 @@ export class Track {
   }
 
   async _choosePath(name) {
-    const { waypoints, obstacles, moving_obstacles, whole, scenario } = this.tracks[name];
+    const { waypoints, obstacles, crosswalks, moving_obstacles, whole, scenario } = this.tracks[name];
     if (scenario) {
       const { terrain } = this.player.world;
-      await this._edit({ terrain, obstacles, scenario }, `${name}: SCENARIO = "${name}" is now in world_config.py.`, workspace.original.files[WORLD]);
+      await this._edit({ terrain, obstacles, crosswalks, scenario }, `${name}: SCENARIO = "${name}" is now in world_config.py.`, workspace.original.files[WORLD]);
     } else if (whole) {
       // from the original file, so that the car's start and the road width come back too
       const { terrain } = this.player.world;
-      await this._edit({ terrain, obstacles }, `${name}: now in world_config.py.`, workspace.original.files[WORLD]);
+      await this._edit({ terrain, obstacles, crosswalks }, `${name}: now in world_config.py.`, workspace.original.files[WORLD]);
     } else {
-      await this._edit({ waypoints, obstacles, moving_obstacles }, `${name}: the new waypoints are in world_config.py.`);
+      await this._edit({ waypoints, obstacles, crosswalks, moving_obstacles }, `${name}: the new waypoints are in world_config.py.`);
     }
   }
 
@@ -100,13 +100,15 @@ export class Track {
     this.wasRunning = !player.paused;
     if (this.wasRunning) player.setPaused(true);
     this.actions.showView('drive');
-    this.bigView.show(player.world.waypoints, player.world.obstacles.map(asRow), player.world.moving_obstacles);
+    const { waypoints, obstacles, crosswalks, moving_obstacles } = player.world;
+    this.bigView.show(waypoints, obstacles.map(asRow), moving_obstacles, crosswalks.map(asRow));
   }
 
-  /** changes: { waypoints, obstacles, moving_obstacles }, those that the reader changed, or null */
+  /** changes: { waypoints, obstacles, crosswalks, moving_obstacles }, those that the reader changed, or null */
   async _finishEditing(changes) {
     if (changes) {
-      const parts = [changes.waypoints && 'path', changes.obstacles && 'obstacles', changes.moving_obstacles && 'moving obstacles'].filter(Boolean);
+      const parts = [changes.waypoints && 'path', changes.obstacles && 'obstacles', changes.crosswalks && 'crosswalks',
+        changes.moving_obstacles && 'moving obstacles'].filter(Boolean);
       const what = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
       const are = parts.length > 1 || !changes.waypoints ? 'are' : 'is';
       await this._edit(changes, `Your ${what} ${are} saved in world_config.py.`);

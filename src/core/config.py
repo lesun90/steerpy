@@ -53,6 +53,8 @@ class WorldConfig:
     terrain: str = SMOOTH
     obstacles: list = field(default_factory=list)
     obstacle_type: str = DEFAULT_OBSTACLE_TYPE
+    # painted on the road: rectangles like obstacles, which nothing crashes into
+    crosswalks: list = field(default_factory=list)
     moving_obstacles: list = field(default_factory=list)
     start: dict = field(default_factory=dict)
 
@@ -119,12 +121,14 @@ def read_world(names, source, current=None):
         terrain=terrain,
         obstacles=_read_obstacles(names.get("obstacles"), fail),
         obstacle_type=obstacle_type,
+        crosswalks=_read_obstacles(names.get("crosswalks"), fail, "crosswalks", "crosswalk"),
         moving_obstacles=_read_movers(names.get("moving_obstacles"), lambda message: fail("moving_obstacles", message)),
         start=_read_start(names.get("car_init"), fail),
     )
 
 
-def _read_obstacles(raw, fail):
+def _read_obstacles(raw, fail, name="obstacles", one="obstacle"):
+    """Rectangles: obstacles, or crosswalks, which have the same shape."""
     keys = ("x", "y", "length", "width", "heading_deg")
     obstacles = []
     try:
@@ -135,7 +139,7 @@ def _read_obstacles(raw, fail):
                 raise ValueError
             obstacles.append(dict(zip(keys, numbers + [0.0])))
     except (TypeError, ValueError):
-        fail("obstacles", "each obstacle must be (x, y, length, width, heading_deg)")
+        fail(name, f"each {one} must be (x, y, length, width, heading_deg)")
     return obstacles
 
 

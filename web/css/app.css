@@ -235,13 +235,15 @@ select, dialog input:not([type=checkbox]) {
 #moverSpeedBox { display: flex; gap: 6px; align-items: center; min-height: 30px; font-size: var(--text-small); }
 #moverSpeedBox[hidden] { display: none; }
 #moverSpeed { width: 5em; }
-#handles button, #obstacleHandles button, #moverHandles button {
+#handles button, #obstacleHandles button, #crosswalkHandles button, #moverHandles button {
   position: absolute; width: 28px; height: 28px; margin: -14px; border: 0; padding: 0;
   display: grid; place-items: center; background: none; cursor: move; touch-action: none;
 }
 #handles button::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--ink); background: var(--card); }
 #handles button:first-child::before { border-radius: 50%; }
 #obstacleHandles button::before { content: ""; width: 8px; height: 8px; border: 2px solid var(--ink); background: var(--card); transform: rotate(45deg); }
+/* a crosswalk: a small striped bar */
+#crosswalkHandles button::before { content: ""; width: 12px; height: 7px; border: 2px solid var(--ink); background: repeating-linear-gradient(90deg, var(--card) 0 2px, var(--ink-2) 2px 4px); }
 /* a moving obstacle's route: a small ring at each point, a larger one where it starts */
 #moverHandles button::before { content: ""; width: 8px; height: 8px; border: 2px solid #3d6e9e; border-radius: 50%; background: var(--card); }
 #moverHandles button.start::before { width: 12px; height: 12px; border-color: var(--ink); }
@@ -254,6 +256,7 @@ select, dialog input:not([type=checkbox]) {
 #resizeObstacle:hover::before, #resizeObstacle:focus-visible::before { background: var(--orange); }
 #handles button.selected::before, #handles button:hover::before,
 #obstacleHandles button.selected::before, #obstacleHandles button:hover::before,
+#crosswalkHandles button.selected::before, #crosswalkHandles button:hover::before,
 #moverHandles button.selected::before, #moverHandles button:hover::before { background: var(--orange); }
 
 /* ---- track, top view and plots */

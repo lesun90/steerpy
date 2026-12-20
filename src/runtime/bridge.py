@@ -75,7 +75,8 @@ class Bridge:
         source, summary = random_world_source(settings)
         return {"source": source, "summary": summary}
 
-    def on_edit_world(self, source, waypoints=None, terrain=None, obstacles=None, moving_obstacles=None, scenario=None):
+    def on_edit_world(self, source, waypoints=None, terrain=None, obstacles=None, moving_obstacles=None, scenario=None,
+                      crosswalks=None):
         """Change only these values in the text of a world file."""
         if scenario is not None:
             source = world_file.with_scenario(source, scenario)
@@ -83,6 +84,8 @@ class Bridge:
             source = world_file.with_path(source, waypoints, self.sim.road.closed)
         if obstacles is not None:
             source = world_file.with_obstacles(source, obstacles)
+        if crosswalks is not None:
+            source = world_file.with_crosswalks(source, crosswalks)
         if moving_obstacles is not None:
             source = world_file.with_moving_obstacles(source, moving_obstacles)
         if terrain is not None:
@@ -96,6 +99,7 @@ class Bridge:
         reply = {
             "waypoints": config.waypoints,
             "obstacles": [list(o.values()) for o in config.obstacles],
+            "crosswalks": [list(c.values()) for c in config.crosswalks],
             "moving_obstacles": config.moving_obstacles,
         }
         if isinstance(names.get("SCENARIOS"), dict) and names.get("SCENARIO") in names["SCENARIOS"]:
@@ -177,6 +181,7 @@ class Bridge:
             "closed": road.closed,
             "obstacles": road.obstacles,
             "obstacle_type": self.sim.obstacle_type,
+            "crosswalks": self.sim.crosswalks,
             "moving_obstacles": [mover.spec for mover in self.sim.movers],
             "mover_kinds": {kind: dict(zip(("length", "width", "speed"), values)) for kind, values in MOVER_KINDS.items()},
             "terrain": self.sim.terrain.kind,

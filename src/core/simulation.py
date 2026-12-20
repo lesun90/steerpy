@@ -277,6 +277,7 @@ class Simulation:
         self.road = Road(path, config.road_width, config.loop, self.world_model.obstacles)
         self.terrain = Terrain(self.road, config.terrain)
         self.obstacle_type = config.obstacle_type
+        self.crosswalks = config.crosswalks
         self.movers = [Mover(spec) for spec in config.moving_obstacles]
         self.world_model.moving_obstacles = [mover.seen() for mover in self.movers]
         self.road.moving = [mover.box for mover in self.movers]

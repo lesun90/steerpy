@@ -90,9 +90,25 @@ class Requests(unittest.TestCase):
     def test_track_of_a_file_is_what_the_world_becomes(self):
         rows = [[30, 2, 2.5, 1.25, -136.2], [10, 0, 2, 1, 0]]
         source = self.ask("edit_world", source="waypoints = [(0, 0), (40, 0), (40, 40)]\n", obstacles=rows)["source"]
-        self.assertEqual(self.ask("track", source=source), {"waypoints": [[0, 0], [40, 0], [40, 40]], "obstacles": rows, "moving_obstacles": []})
+        self.assertEqual(self.ask("track", source=source),
+                         {"waypoints": [[0, 0], [40, 0], [40, 40]], "obstacles": rows, "crosswalks": [], "moving_obstacles": []})
         world = self.ask("restart", files={"world_config.py": source})["world"]
         self.assertEqual([list(obstacle.values()) for obstacle in world["obstacles"]], rows)
+
+    def test_crosswalks_are_written_and_drawn_but_nothing_hits_them(self):
+        rows = [[20, 0, 9, 4, 90]]
+        source = self.ask("edit_world", source="waypoints = [(0, 0), (40, 0), (40, 40)]\n", crosswalks=rows)["source"]
+        self.assertIn("crosswalks = [\n    (20, 0, 9, 4, 90),\n]", source)
+        self.assertEqual(self.ask("track", source=source)["crosswalks"], rows)
+        world = self.ask("restart", files={"world_config.py": source})["world"]
+        self.assertEqual([list(crosswalk.values()) for crosswalk in world["crosswalks"]], rows)
+        self.assertEqual(world["obstacles"], [])
+        cleared = self.ask("edit_world", source=source, crosswalks=[])["source"]
+        self.assertIn("crosswalks = []", cleared)
+        self.assertEqual(self.ask("edit_world", source="crosswalks = [(1, 2)]\n")["source"], "crosswalks = [(1, 2)]\n")
+        error = self.ask("restart", files={"world_config.py": "waypoints = [(0, 0), (40, 0)]\ncrosswalks = [(1, 2)]\n"})
+        self.assertEqual(error["error"]["line"], 2)
+        self.assertIn("each crosswalk must be", error["error"]["message"])
 
     def test_lidar_only_when_asked(self):
         reply = self.ask("step", count=1, lidar=True)

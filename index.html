@@ -138,15 +138,17 @@
       <div class="canvas-area" id="bigArea">
         <canvas id="bigCanvas" aria-hidden="true"></canvas>
         <div id="handles"></div>
+        <div id="crosswalkHandles"></div>
         <div id="obstacleHandles"></div>
         <div id="moverHandles"></div>
-        <button type="button" id="resizeObstacle" title="Drag to resize the obstacle" hidden></button>
+        <button type="button" id="resizeObstacle" title="Drag to resize" hidden></button>
       </div>
       <div class="big-bar">
         <p id="bigText" aria-live="polite"></p>
         <button class="button small edit-only" id="addPoint">Add point</button>
         <button class="button small edit-only" id="addObstacle">Add obstacle</button>
-        <button class="button small edit-only" id="turnObstacle" title="Turn the obstacle 15° (R, or Shift+R the other way)">Turn</button>
+        <button class="button small edit-only" id="addCrosswalk" title="A crosswalk painted across the road, where the road is nearest the middle of the view">Add crosswalk</button>
+        <button class="button small edit-only" id="turnObstacle" title="Turn the obstacle or crosswalk 15° (R, or Shift+R the other way)">Turn</button>
         <button class="button small edit-only" id="addCar" title="A car that drives along a route">Add car</button>
         <button class="button small edit-only" id="addPedestrian" title="A pedestrian who walks along a route">Add pedestrian</button>
         <label class="edit-only" id="moverSpeedBox" hidden>Speed here <input type="number" id="moverSpeed" min="0" max="30" step="0.5" inputmode="decimal"> m/s</label>

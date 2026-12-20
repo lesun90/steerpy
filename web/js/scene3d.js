@@ -4,11 +4,16 @@ import { HAZE, makeLandscape, makeSky } from './landscape3d.js';
 import { makeCar } from './car3d.js';
 import { makeMovers } from './movers3d.js';
 import { Ground } from './ground.js';
+import { ShownPose } from './shown-pose.js';
 import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
 
 const RADIANS = Math.PI / 180;
 const FIELD_OF_VIEW = 32;
 const LOOK_AHEAD_M = 2;           // the camera aims this far past the car, at the usual zoom
+// how long the camera takes to swing round after the car: about how far behind it stays in a steady turn
+const TURN_LAG_S = 0.35;
+const HEIGHT_LAG_S = 0.13, CALM_HEIGHT_LAG_S = 0.8;   // the camera rises and sinks with the body this slowly
+const MAX_FRAME_S = 0.1;
 const VIEWS = {                    // seen from: degrees around the car, degrees up, meters away
   chase: { around: 144, up: 13, away: 12.5 },
   side: { around: 90, up: 5, away: 10 },
@@ -53,7 +58,10 @@ export class Scene3D {
     this.eye.up.set(0, 0, 1);
     this.target = new THREE.Vector3();
     this.heading = null;           // the camera follows the car's heading with a delay
+    this.turning = 0;              // and how fast it turns, in degrees per second
     this.height = 0;
+    this.last = 0;                 // when the last frame was drawn, in milliseconds
+    this.shown = new ShownPose();  // the car between the simulation's answers
     this.view = { ...VIEWS.chase, zoom: 1 };
     this.level = 0;
     this._useQuality();
@@ -104,13 +112,15 @@ export class Scene3D {
     this.movers = makeMovers(world, this.ground);
     this.scene.add(this.landscape.group, this.movers.group);
     this.heading = null;
+    this.shown.reset();
     this.size = null;
     this.trailEnd = null;
     this.plannedKey = null;
   }
 
   /** frame: where the car should appear, as {left, top, width, height} inside the canvas, in CSS pixels. */
-  draw({ state, limits, trail }, frame) {
+  draw(player, frame) {
+    const { limits, trail } = player;
     const { clientWidth: width, clientHeight: height } = this.canvas;
     if (!this.landscape || !width || !frame.width) return;
     if (this.size !== `${width} ${height}`) {
@@ -118,21 +128,35 @@ export class Scene3D {
       this.renderer.setSize(width, height, false);
       this.landscape.lineMaterial.resolution.set(width, height);
     }
+    const now = performance.now();
+    const seconds = this.last ? Math.min(MAX_FRAME_S, (now - this.last) / 1000) : 0;
+    this.last = now;
+    // the car and the movers a moment back, so that they move smoothly when Python answers in bursts
+    const { behind, ...pose } = this.shown.update(player, seconds);
+    const state = { ...player.state, ...pose };
     this.car.update(state, limits);
-    this.movers.update(state.movers);
-    this._placeCamera(state, frame, width, height);
+    this.movers.update(state.movers.map(([x, y, heading, speed, walked]) => {
+      const back = speed * behind;
+      return [x - back * Math.cos(heading * RADIANS), y - back * Math.sin(heading * RADIANS), heading, speed, walked - back];
+    }));
+    this._placeCamera(state, frame, width, height, seconds);
     this._placePlannedStrip(state);
     this._placeTracks(trail);
     this._placeDust(state, trail);
     this.renderer.render(this.scene, this.eye);
   }
 
-  _placeCamera(state, frame, width, height) {
+  /** seconds: since the last frame. */
+  _placeCamera(state, frame, width, height, seconds) {
     const { eye, target, view } = this;
-    this.heading ??= state.heading_deg;
-    this.heading += (((state.heading_deg - this.heading + 180) % 360 + 360) % 360 - 180) * 0.05;
+    if (this.heading === null) [this.heading, this.turning] = [state.heading_deg, 0];
+    // a spring, not a fixed share of the gap each frame: the steps arrive unevenly, and the camera's
+    // turning then still speeds up and slows down smoothly, which matters most in a curve
+    const gap = ((state.heading_deg - this.heading + 180) % 360 + 360) % 360 - 180;
+    [this.heading, this.turning] = follow(this.heading, this.turning, this.heading + gap, TURN_LAG_S, seconds);
     // without the bouncing of the body; with reduced motion, almost level
-    this.height += (state.body.height - this.height) * (this.calm.matches ? 0.02 : 0.12);
+    const keep = Math.exp(-seconds / (this.calm.matches ? CALM_HEIGHT_LAG_S : HEIGHT_LAG_S));
+    this.height = state.body.height + (this.height - state.body.height) * keep;
 
     const around = (this.heading + view.around) * RADIANS, up = view.up * RADIANS;
     const away = view.away * view.zoom * Math.max(1, 1.15 * Math.min(1.5, frame.height / frame.width));
@@ -278,4 +302,15 @@ export class Scene3D {
     this.tracks.geometry.setDrawRange(0, at);
     position.needsUpdate = true;
   }
+}
+
+/**
+ * One frame of a critically damped spring: value moves toward goal, staying about lag seconds behind it
+ * when the goal moves steadily, and never overshoots. Returns [value, rate].
+ */
+function follow(value, rate, goal, lag, seconds) {
+  const stiffness = 2 / lag, x = stiffness * seconds;
+  const fade = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);   // about exp(-x)
+  const away = value - goal, push = (rate + stiffness * away) * seconds;
+  return [goal + (away + push) * fade, (rate - stiffness * push) * fade];
 }

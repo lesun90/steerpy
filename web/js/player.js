@@ -9,6 +9,7 @@ const MAX_BEHIND_S = 0.1;      // when Python cannot keep up, run slower instead
 const MAX_FRAME_S = 0.25;
 const TRAIL_EVERY = 6;         // steps
 const TRAIL_POINTS = 700;
+const POSES_S = 2;             // of the car's pose at every step, for drawing it between answers
 const SETTINGS = { accel_force: 12, friction: 0.16, lidar_beams: 72, lidar_range: 22 };
 const BEHAVIOR = ['planner.py', 'controller.py', 'simulate_one_step.py'];
 
@@ -40,6 +41,7 @@ export class Player {
     this.limits = null;
     this.model = 'kinematic';
     this.trail = [];             // [x, y, heading], ten per second
+    this.poses = [];             // [time, x, y, heading], every step of the last POSES_S seconds
     this.history = [];           // [time, speed, steer angle, target speed or null]
     this.record = [];            // the same, from the start of this run
     this.before = null;          // the record of the run before this one
@@ -211,6 +213,7 @@ export class Player {
   _newRun() {
     if (this.record.length * DT >= SHORT_RUN_S) [this.before, this.trailBefore] = [this.record, this.trail];
     this.trail = [];
+    this.poses = [];
     this.history = [];
     this.record = [];
     this._due = 0;
@@ -228,7 +231,9 @@ export class Player {
       this.history.push(row);
       if (time <= RECORD_S) this.record.push(row);
       if (Math.round(time / DT) % TRAIL_EVERY === 0) this.trail.push([x, y, heading]);
+      this.poses.push([time, x, y, heading]);
     }
+    if (this.poses.length > POSES_S / DT) this.poses.splice(0, this.poses.length - POSES_S / DT);
     if (this.trail.length > TRAIL_POINTS) this.trail.splice(0, this.trail.length - TRAIL_POINTS);
     const extra = this.history.length - HISTORY_S / DT - 1;
     if (extra > 0) this.history.splice(0, extra);

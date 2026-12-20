@@ -19,6 +19,16 @@ export function speedChange(points, i) {
   return Math.max(-1, Math.min(1, accel / FULL_COLOR_ACCEL));
 }
 
+/**
+ * The part of the line the car will drive: up to the point where it stands still for good, when the line
+ * ends standing (a planner that plans a stop may give every point after it speed 0).
+ */
+export function drivenPart(points) {
+  let end = points.length;
+  while (end > 0 && !((points[end - 1][2] ?? 0) > 1e-6)) end--;
+  return end === points.length ? points : points.slice(0, end + 1);
+}
+
 /** [index, meters]: from point i along the line, one way (step -1 or 1), about SPAN_M / 2 or to its end. */
 function walk(points, i, step) {
   let k = i, distance = 0;

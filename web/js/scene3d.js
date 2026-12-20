@@ -5,7 +5,7 @@ import { makeCar } from './car3d.js';
 import { makeMovers } from './movers3d.js';
 import { Ground } from './ground.js';
 import { ShownPose } from './shown-pose.js';
-import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
+import { drivenPart, isPlanned, mixSpeedColor, speedChange } from './planned.js';
 
 const RADIANS = Math.PI / 180;
 const FIELD_OF_VIEW = 32;
@@ -22,7 +22,7 @@ const VIEWS = {                    // seen from: degrees around the car, degrees
 const QUALITY = [[2, 2048], [1.25, 1024], [1, 1024], [0.75, 0], [0.5, 0]];
 const PLANNED_POINTS = 400;         // of the planner's line, at most
 const PLANNED_HALF_M = 0.3;         // half the width of its strip on the ground
-const PLANNED_FADE_M = 6;           // it fades out over its last meters
+const PLANNED_FADE_M = 1.5;         // it fades out over its last meters
 const PLANNED_OPACITY = 0.85;
 const PLANNED_STEADY = [0.16, 0.56, 0.96];   // blue where the speed holds, as on the page; green and red from planned.js
 const PUFFS = 36;
@@ -205,9 +205,12 @@ export class Scene3D {
     this.scene.add(this.planned);
   }
 
-  /** A strip along the planner's line, its color running from red (slowing down) through blue to green (speeding up). */
+  /**
+   * A strip along the planner's line, its color running from red (slowing down) through blue to green
+   * (speeding up). It ends where the plan stands still for good.
+   */
   _placePlannedStrip({ lines }) {
-    const points = (lines.find(isPlanned)?.points ?? []).slice(0, PLANNED_POINTS);
+    const points = drivenPart((lines.find(isPlanned)?.points ?? []).slice(0, PLANNED_POINTS));
     const key = points.length && `${points.length} ${points[0]} ${points.at(-1)}`;
     if (this.plannedKey === key) return;          // the planner changes its line ten times a second
     this.plannedKey = key;

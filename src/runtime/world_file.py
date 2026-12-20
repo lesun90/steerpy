@@ -2,6 +2,7 @@
 """Change single values in the text of world_config.py and leave the rest of the file alone."""
 
 import ast
+import json
 import math
 
 from core.movers import KINDS as MOVER_KINDS
@@ -55,9 +56,7 @@ def _mover_text(mover):
             text = f'"{value}"'
         elif key == "route":
             points = [[round(float(v), 2) for v in point] for point in value]
-            text = "[" + ", ".join(
-                "(" + ", ".join(f"{v:g}" for v in (p[:2] if len(p) < 3 or p[2] == own else p[:3])) + ")" for p in points
-            ) + "]"
+            text = "[" + ", ".join("(" + ", ".join(f"{v:g}" for v in _point(p, own)) + ")" for p in points) + "]"
         elif value == usual[key]:
             continue
         elif isinstance(value, bool):
@@ -66,6 +65,20 @@ def _mover_text(mover):
             text = f"{float(value):g}"
         parts.append(f'"{key}": {text}')
     return "{" + ", ".join(parts) + "}"
+
+
+def _point(point, own_speed):
+    """The values to write for a route point: (x, y), its speed where it differs, and its wait where it waits."""
+    if len(point) > 3 and point[3] > 0:
+        return point[:4]
+    if len(point) < 3 or point[2] == own_speed:
+        return point[:2]
+    return point[:3]
+
+
+def with_scenario(source, name):
+    """Choose one of the file's SCENARIOS."""
+    return _set(source, "SCENARIO", json.dumps(name))
 
 
 def with_terrain(source, kind):

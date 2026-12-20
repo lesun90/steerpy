@@ -21,6 +21,7 @@ const PLANNED_FADE_M = 6;           // it fades out over its last meters
 const PLANNED_OPACITY = 0.85;
 const PLANNED_STEADY = [0.16, 0.56, 0.96];   // blue where the speed holds, as on the page; green and red from planned.js
 const PUFFS = 36;
+const DUST_FULL_MPS = 5, DUST_MAX = 2;     // the dust grows with the speed: its usual size at 5 m/s, at most twice that
 const TRACK_POINTS = 300;
 const WHEEL_SIDE_M = 0.86, REAR_M = 1.4, MARK_M = 0.11;
 
@@ -225,7 +226,8 @@ export class Scene3D {
   }
 
   _placeDust({ speed, time }, trail) {
-    this.puffs.visible = !this.calm.matches && speed > 1.5 && trail.length > 12;
+    const amount = Math.min(DUST_MAX, Math.abs(speed) / DUST_FULL_MPS);      // 0 standing still, 1 at 5 m/s
+    this.puffs.visible = !this.calm.matches && amount > 0.1 && trail.length > 12;
     if (!this.puffs.visible) return;
     const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), angles = new THREE.Euler();
     const position = new THREE.Vector3(), scale = new THREE.Vector3();
@@ -236,8 +238,8 @@ export class Scene3D {
       const c = Math.cos(heading * RADIANS), s = Math.sin(heading * RADIANS);
       const side = (i % 2 ? 1 : -1) * WHEEL_SIDE_M + Math.sin(i * 12.9) * 0.25;
       const x = x0 - 1.75 * c - side * s, y = y0 - 1.75 * s + side * c;
-      const size = (0.07 + 0.24 * age) * Math.min(1, (1 - age) * 2.5) * grow;
-      position.set(x, y, this.ground.height(x, y) + 0.1 + age * 0.5);
+      const size = (0.07 + 0.24 * age) * Math.min(1, (1 - age) * 2.5) * grow * amount;
+      position.set(x, y, this.ground.height(x, y) + 0.1 + age * 0.5 * Math.min(1.5, amount));
       this.puffs.setMatrixAt(i, matrix.compose(position, turn.setFromEuler(angles.set(i, age * 2, 0)), scale.set(size, size, size * 0.85)));
     }
     this.puffs.instanceMatrix.needsUpdate = true;

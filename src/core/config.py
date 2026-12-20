@@ -167,15 +167,19 @@ def _read_movers(raw, fail):
         route = []
         try:
             for point in item.get("route") or []:
-                values = [_finite(v) for v in list(point)[:3]]
+                values = [_finite(v) for v in list(point)[:4]]
                 if len(values) < 2 or None in values:
                     raise ValueError
-                route.append((values[0], values[1], values[2] if len(values) > 2 else speed))
+                # (x, y, speed), and the seconds it waits there, only where it waits
+                values += [speed] if len(values) == 2 else []
+                route.append(tuple(values) if len(values) == 4 and values[3] > 0 else tuple(values[:3]))
+                if len(values) == 4 and values[3] < 0:
+                    fail(f"moving obstacle {n}: a wait in route must not be below 0")
         except (TypeError, ValueError):
-            fail(f"moving obstacle {n}: route must be a list of (x, y) or (x, y, speed) points")
+            fail(f"moving obstacle {n}: route must be a list of (x, y), (x, y, speed) or (x, y, speed, wait_s) points")
         loop = bool(item.get("loop", False))
-        if len({point[:2] for point in route}) < (3 if loop else 2):
-            fail(f"moving obstacle {n}: route needs at least {3 if loop else 2} different points")
+        if len({point[:2] for point in route}) < 2:
+            fail(f"moving obstacle {n}: route needs at least 2 different points")
         if any(point[2] < 0 for point in route):
             fail(f"moving obstacle {n}: a speed in route must not be below 0")
         movers.append({

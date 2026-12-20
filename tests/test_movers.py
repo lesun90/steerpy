@@ -61,6 +61,27 @@ class Routes(unittest.TestCase):
         self.assertGreater(sim.movers[0].walked, total)
         self.assertLess(math.dist((sim.movers[0].x, sim.movers[0].y), (20, 20)), 6)
 
+    def test_it_waits_at_a_point_with_a_wait(self):
+        sim = sim_with('[{"kind": "car", "route": [(20, 3), (40, 3, 4, 2), (90, 3)], "speed": 4}]')
+        mover = sim.movers[0]
+        sim.run(60 * 5 + 30)                      # 20 m in 5 s, then half a second of its wait
+        self.assertAlmostEqual(mover.walked, 20.0, delta=0.01)
+        self.assertEqual(mover.speed, 0.0)
+        sim.run(60 * 2)                           # the wait is over: on again
+        self.assertAlmostEqual(mover.speed, 4.0)
+        self.assertGreater(mover.walked, 20.0)
+
+    def test_two_points_that_loop_go_back_and_forth(self):
+        sim = sim_with('[{"kind": "pedestrian", "route": [(30, -6, 1, 1), (30, 6, 1, 1)], "loop": True}]')
+        mover = sim.movers[0]
+        sim.run(60 * 6)                           # 12 m out: halfway, walking up
+        self.assertAlmostEqual(mover.y, 0.0, delta=0.2)
+        self.assertAlmostEqual(mover.heading_deg, 90.0, delta=1)
+        sim.run(60 * 13)                          # at the top, a second's wait, then halfway back
+        self.assertAlmostEqual(mover.y, 0.0, delta=0.2)
+        self.assertAlmostEqual(abs(mover.heading_deg), 90.0, delta=1)
+        self.assertLess(mover.heading_deg, 0)
+
     def test_same_motion_on_every_run(self):
         sim = sim_with('[{"kind": "car", "route": [(20, 3), (40, 0, 2), (90, 3)]}]')
         sim.run(500)
@@ -139,6 +160,7 @@ class WorldFile(unittest.TestCase):
             ('[{"kind": "car", "route": [(0, 0)]}]', "at least 2 different points"),
             ('[{"kind": "car", "route": [(0, 0), (5, 0), (9, 0)], "loop": True, "speed": -1}]', "speed must be"),
             ('[{"kind": "car", "route": [(0, 0), (9, 0, -2)]}]', "must not be below 0"),
+            ('[{"kind": "car", "route": [(0, 0), (9, 0, 2, -1)]}]', "wait in route must not be below 0"),
             ('[{"kind": "car", "route": [(0, 0), (9, 0)], "length": None}]', "length must be"),
             ('[{"kind": "pedestrian", "route": [(0, 0), (9, 0)], "speed": None}]', "speed must be"),
             ('[("car", 0, 0)]', "must be a dict"),
@@ -151,11 +173,13 @@ class WorldFile(unittest.TestCase):
 
     def test_writing_them_back_keeps_them(self):
         movers = ('[{"kind": "car", "route": [(20, 3), (40, 0, 2), (90.25, 3)], "speed": 3.5, "start_s": 1},'
-                  ' {"kind": "pedestrian", "route": [(60, -6), (60, 6)], "trigger_m": 25, "width": 0.9}]')
+                  ' {"kind": "pedestrian", "route": [(60, -6), (60, 6)], "trigger_m": 25, "width": 0.9},'
+                  ' {"kind": "pedestrian", "route": [(70, -6, 1.4, 3), (70, 6, 1, 2.5)], "loop": True}]')
         before = read(world(movers)).moving_obstacles
         source = world_file.with_moving_obstacles(world("[]"), before)
         self.assertEqual(read(source).moving_obstacles, before)
         self.assertIn('{"kind": "car", "route": [(20, 3), (40, 0, 2), (90.25, 3)], "speed": 3.5, "start_s": 1}', source)
+        self.assertIn('{"kind": "pedestrian", "route": [(70, -6, 1.4, 3), (70, 6, 1, 2.5)], "loop": True}', source)
         self.assertEqual(read(world_file.with_moving_obstacles(source, [])).moving_obstacles, [])
 
     def test_the_page_gets_them(self):

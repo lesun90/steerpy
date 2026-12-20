@@ -4,6 +4,9 @@
 A mover does the same on every run. Only two things depend on the car: one with trigger_m waits
 until the car comes that close to its first point, and one that would touch the car waits where it
 is until it can go on without touching it. To the car it is a rectangle, like any obstacle.
+
+A route point (x, y, speed, wait_s) makes it stand there for wait_s seconds each time it gets there.
+A route of two points that loops goes back and forth between them.
 """
 
 import bisect
@@ -33,9 +36,11 @@ class Mover:
         self._samples, self._at_points = _smooth(spec["route"], self.loop)
         self._along = [sample[2] for sample in self._samples]
         self._speeds = [point[2] for point in spec["route"]]
+        self._waits = [point[3] if len(point) > 3 else 0.0 for point in spec["route"]]
         self.total = self._samples[-1][2]
         self.walked = 0.0          # meters along the route
         self.started_at = None     # seconds, once it may start
+        self.waits_until = None    # seconds, while it stands at a route point
         self.speed = 0.0
         self.x, self.y, self.heading_deg = self._pose(0.0)
 
@@ -47,10 +52,17 @@ class Mover:
         if self.started_at is None or time < self.started_at + spec["start_s"]:
             self.speed = 0.0
             return
+        if self.waits_until is not None and time < self.waits_until:
+            self.speed = 0.0
+            return
+        self.waits_until = None
         speed = self.speed_at(self.walked)
         walked = self.walked + speed * dt
         if not self.loop:
             walked = min(walked, self.total)
+        stop = self._wait_on_the_way(self.walked, walked)
+        if stop:
+            walked = stop[0]
         pose = self._pose(walked)
         if touching(car_box, rectangle(*pose, self.length, self.width)):
             self.speed = 0.0
@@ -58,6 +70,20 @@ class Mover:
         self.speed = (walked - self.walked) / dt
         self.walked = walked
         self.x, self.y, self.heading_deg = pose
+        if stop:
+            self.waits_until = time + stop[1]
+
+    def _wait_on_the_way(self, start, end):
+        """(meters along the route, seconds) of the first route point with a wait after start, up to end; or None."""
+        laps = (0.0,)
+        if self.loop:
+            lap = math.floor(start / self.total) * self.total
+            laps = (lap, lap + self.total)
+        for lap in laps:
+            for at, wait in zip(self._at_points, self._waits):
+                if wait > 0 and start < lap + at <= end:
+                    return lap + at, wait
+        return None
 
     def speed_at(self, walked):
         """The speed of the route at this distance along it: from one point's speed to the next, in a straight line."""
@@ -123,13 +149,14 @@ def _smooth(route, loop):
     samples, at_points = [], []
     walked = 0.0
     for p0, p1, p2, p3 in spans:
-        at_points.append(walked)
         count = max(2, math.ceil(math.dist(p1, p2) / SAMPLE_M))
         for k in range(count):
             x, y = WorldModel._catmull_rom_point(p0, p1, p2, p3, k / count)
             if samples:
                 walked += math.dist(samples[-1][:2], (x, y))
             samples.append((x, y, walked))
+            if k == 0:
+                at_points.append(walked)      # the span starts at route point p1
     last = points[0] if loop else points[-1]
     walked += math.dist(samples[-1][:2], last)
     samples.append((*last, walked))

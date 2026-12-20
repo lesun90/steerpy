@@ -415,6 +415,28 @@ const flows = {
     }
   },
 
+  /** A lesson with SCENARIOS lists them in the Scenario menu, and choosing one sets SCENARIO. */
+  async scenarios(reader) {
+    const { page } = reader;
+    await reader.without3D();
+    await reader.open('?lesson=part-4b');
+    const original = await reader.code('world_config.py');
+    const options = () => page.$eval('#preset', select => [...select.options].map(option => option.value));
+    await reader.until(() => document.getElementById('preset').options.length > 3, 20000);
+    assert.deepEqual((await options()).slice(0, 3), ['Stop and go', 'Crosswalk', 'Sudden crossing']);
+    assert.equal(await page.$eval('#preset', select => select.value), 'Stop and go');
+
+    await reader.set('preset', 'Crosswalk');
+    await reader.until(() => window.steerpy.player.world.moving_obstacles.length === 5, 10000);
+    assert.match(await reader.code('world_config.py'), /^SCENARIO = "Crosswalk"$/m);
+    assert.equal(await page.$eval('#preset', select => select.value), 'Crosswalk');
+    await reader.until(() => window.steerpy.player.state.speed > 2, 20000);
+
+    await reader.set('preset', 'Stop and go');
+    await reader.until(original => window.steerpy.editor.getCode('world_config.py') === original, 10000, original);
+    assert.equal(await reader.hidden('edited'), true);
+  },
+
   /** The track controls change only world_config.py, and the car drives on the result. */
   async track(reader) {
     const { page } = reader;

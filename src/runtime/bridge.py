@@ -75,8 +75,10 @@ class Bridge:
         source, summary = random_world_source(settings)
         return {"source": source, "summary": summary}
 
-    def on_edit_world(self, source, waypoints=None, terrain=None, obstacles=None, moving_obstacles=None):
+    def on_edit_world(self, source, waypoints=None, terrain=None, obstacles=None, moving_obstacles=None, scenario=None):
         """Change only these values in the text of a world file."""
+        if scenario is not None:
+            source = world_file.with_scenario(source, scenario)
         if waypoints is not None:
             source = world_file.with_path(source, waypoints, self.sim.road.closed)
         if obstacles is not None:
@@ -88,12 +90,18 @@ class Bridge:
         return {"source": source}
 
     def on_track(self, source):
-        config = read_world(run_file("world_config.py", source), source)
-        return {
+        """The track of a world file. A file with SCENARIOS (a dict) and SCENARIO also names them all."""
+        names = run_file("world_config.py", source)
+        config = read_world(names, source)
+        reply = {
             "waypoints": config.waypoints,
             "obstacles": [list(o.values()) for o in config.obstacles],
             "moving_obstacles": config.moving_obstacles,
         }
+        if isinstance(names.get("SCENARIOS"), dict) and names.get("SCENARIO") in names["SCENARIOS"]:
+            reply["scenarios"] = list(names["SCENARIOS"])
+            reply["scenario"] = names["SCENARIO"]
+        return reply
 
     def on_preview_path(self, waypoints):
         """The path through these waypoints, and whether the car can steer along it."""

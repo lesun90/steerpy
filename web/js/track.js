@@ -25,7 +25,7 @@ export class Track {
   constructor(player, actions) {
     this.player = player;
     this.actions = actions;
-    this.tracks = {};                 // name -> { waypoints, obstacles, whole: start from the original file }
+    this.tracks = {};                 // name -> { waypoints, obstacles, whole: start from the original file, scenario }
     this.bigView = new BigView(player, changes => this._finishEditing(changes));
 
     $('terrain').addEventListener('click', event => {
@@ -39,11 +39,17 @@ export class Track {
     $('randomize').addEventListener('click', () => this._randomize());
   }
 
-  /** Call when Python is ready: learns the track that the original world file has. */
+  /** Call when Python is ready: learns the track that the original world file has, or each of its SCENARIOS. */
   async init() {
-    const original = await this.player.trackOf(workspace.original.files[WORLD]);
+    const source = workspace.original.files[WORLD];
+    const original = await this.player.trackOf(source);
     this.tracks = {};
-    if (original) {
+    for (const scenario of original?.scenarios ?? []) {
+      const chosen = await this.player.editWorld(source, { scenario });
+      const track = chosen && await this.player.trackOf(chosen);
+      if (track) this.tracks[scenario] = { ...track, whole: true, scenario };
+    }
+    if (original && !original.scenarios) {
       this.tracks[ownName()] = { ...original, whole: true };
       if (!workspace.lesson) this.tracks['Default + obstacles'] = { ...original, obstacles: OBSTACLES, whole: true };
     }
@@ -74,8 +80,11 @@ export class Track {
   }
 
   async _choosePath(name) {
-    const { waypoints, obstacles, moving_obstacles, whole } = this.tracks[name];
-    if (whole) {
+    const { waypoints, obstacles, moving_obstacles, whole, scenario } = this.tracks[name];
+    if (scenario) {
+      const { terrain } = this.player.world;
+      await this._edit({ terrain, obstacles, scenario }, `${name}: SCENARIO = "${name}" is now in world_config.py.`, workspace.original.files[WORLD]);
+    } else if (whole) {
       // from the original file, so that the car's start and the road width come back too
       const { terrain } = this.player.world;
       await this._edit({ terrain, obstacles }, `${name}: now in world_config.py.`, workspace.original.files[WORLD]);

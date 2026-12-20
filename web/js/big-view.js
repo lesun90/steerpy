@@ -224,8 +224,8 @@ export class BigView {
     const [m, k] = this.mover;
     if (m >= 0) {
       this._remember();
-      const { route, loop } = this.movers[m];
-      if (route.length > (loop ? 3 : 2)) {
+      const { route } = this.movers[m];
+      if (route.length > 2) {
         route.splice(k, 1);
         this.mover = [m, Math.min(k, route.length - 1)];
       } else {

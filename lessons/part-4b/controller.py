@@ -4,8 +4,9 @@ import math
 # the pedal
 KP_SPEED = 0.1
 # KI_SPEED was 0.02 in Part 1. With the pedal
-# following the plan by time, 0.02 kept the
-# car below TARGET_SPEED, at about 4.85 m/s
+# following the plan by time, 0.02 piles up
+# too slowly: on Stop and go the car gets no
+# faster than about 4.75 m/s, 4.9 with 0.05
 KI_SPEED = 0.05
 # the pedal follows the plan by time: the
 # speed the plan has SPEED_PREVIEW seconds on

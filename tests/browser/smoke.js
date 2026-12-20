@@ -483,13 +483,24 @@ const flows = {
     const original = await reader.code('world_config.py');
     const options = () => page.$eval('#preset', select => [...select.options].map(option => option.value));
     await reader.until(() => document.getElementById('preset').options.length > 3, 20000);
-    assert.deepEqual((await options()).slice(0, 3), ['Stop and go', 'Crosswalk', 'Sudden crossing']);
+    assert.deepEqual((await options()).slice(0, 4), ['Stop and go', 'Crosswalk', 'Sudden crossing', 'City street']);
     assert.equal(await page.$eval('#preset', select => select.value), 'Stop and go');
+    assert.equal((await reader.player()).world.crosswalks.length, 2);
 
     await reader.set('preset', 'Crosswalk');
     await reader.until(() => window.steerpy.player.world.moving_obstacles.length === 5, 10000);
     assert.match(await reader.code('world_config.py'), /^SCENARIO = "Crosswalk"$/m);
     assert.equal(await page.$eval('#preset', select => select.value), 'Crosswalk');
+    await reader.until(() => window.steerpy.player.state.speed > 2, 20000);
+
+    // a scenario with its own road: wider, with side roads and boxes on it
+    await reader.set('preset', 'City street');
+    await reader.until(() => window.steerpy.player.world.side_roads.length === 3, 10000);
+    const city = (await reader.player()).world;
+    assert.equal(city.width, 8);
+    assert.equal(city.obstacles.length, 8);
+    assert.equal(city.crosswalks.length, 6);
+    assert.equal(await page.$eval('#preset', select => select.value), 'City street');
     await reader.until(() => window.steerpy.player.state.speed > 2, 20000);
 
     await reader.set('preset', 'Stop and go');

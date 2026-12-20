@@ -19,7 +19,7 @@ NODES_PER_LAYER = 5
 # the boundary buffer: how close to the
 # road's edge (its boundary) a node may put
 # the car's side, in meters
-BOUNDARY_BUFFER = 1.0
+BOUNDARY_BUFFER = 0.25
 # the replan threshold: a new plan goes on
 # from the last one where the car is, if the
 # car is within REPLAN_THRESHOLD meters of it
@@ -83,9 +83,9 @@ STOP_GAP = 3.0
 TIME_GAP = 2.0
 
 # what a speed profile pays. Distance:
-# every meter it falls short of driving
-# TARGET_SPEED all the way
-WEIGHT_DISTANCE = 2
+# every meter it is behind where TARGET_SPEED
+# all the way would be, every second
+WEIGHT_DISTANCE = 1
 # target speed: how far below TARGET_SPEED
 # (m/s, squared), every second
 WEIGHT_SPEED = 1
@@ -513,14 +513,21 @@ def predict(mover, reference_line, t):
     # where a moving obstacle will be in t
     # seconds, as a guess. A car drives on at
     # its speed now, in its lane, along the
-    # road. A pedestrian stays where they
-    # are:
-    # in the lane, they block the path until
-    # they step out of it. Real cars have a
-    # prediction module for this
+    # road. A pedestrian walking toward the
+    # path, who gets there within the
+    # horizon, steps onto it where they cross
+    # it, and stays there; anyone else stays
+    # where they are. So a pedestrian blocks
+    # the path from the moment they start to
+    # cross until they step out of the lane.
+    # Real cars have a prediction module for
+    # this
     if mover["kind"] == "car":
         distance = mover["speed"] * t
         return moved_along_road(mover, reference_line, distance)
+    spot = crossing_spot(mover, reference_line, SPEED_HORIZON)
+    if spot is not None:
+        return spot
     return mover
 
 
@@ -607,12 +614,13 @@ def score_profile(profile, regions):
     # costs below. The safety part is kept on
     # its own too: the page colors the
     # profile by it
-    distance = distance_cost(profile[-1].s)
+    distance = 0.0
     speed = 0.0
     comfort = 0.0
     safety = 0.0
     for k in range(1, len(profile)):
         point = profile[k]
+        distance += distance_cost(point.t, point.s) * TIME_STEP
         speed += speed_cost(point.speed) * TIME_STEP
         comfort += comfort_cost(point.accel) * TIME_STEP
         for region in regions:
@@ -625,11 +633,14 @@ def score_profile(profile, regions):
 # the four costs: their weights are the knobs
 # at the top
 
-def distance_cost(s_end):
-    # meters off where TARGET_SPEED all the
-    # way gets: short of it, or past it
-    full = TARGET_SPEED * SPEED_HORIZON
-    return WEIGHT_DISTANCE * abs(full - s_end)
+def distance_cost(t, s):
+    # meters behind where TARGET_SPEED all
+    # the way would be at time t. Paid every
+    # moment, not only at the end: a profile
+    # that gets to a stop sooner, and stands
+    # there, pays less than one that crawls
+    # to the same spot
+    return WEIGHT_DISTANCE * max(0.0, TARGET_SPEED * t - s)
 
 
 def speed_cost(speed):
@@ -673,6 +684,12 @@ def path_speed_combiner(path_profile, speed_profile):
     # speed, theta, kappa, s, t)
     trajectory = []
     for x, y, theta, kappa, s in path_profile:
+        # only as far as the speed profile
+        # gets (what comes after, a later
+        # plan will say), and at least two
+        # points, for the wheel to aim along
+        if len(trajectory) >= 2 and s > speed_profile[-1].s:
+            break
         speed, t = speed_and_time_at(speed_profile, s)
         trajectory.append((x, y, speed, theta, kappa, s, t))
     return trajectory
@@ -1000,6 +1017,37 @@ def moved_along_road(mover, reference_line, distance):
     road = road_point_at(reference_line, s + distance)
     x, y, theta, _ = to_xy(road, l, 0, 0)
     return {**mover, "x": x, "y": y, "heading_deg": math.degrees(theta)}
+
+
+def crossing_spot(mover, reference_line, within):
+    # a moving obstacle where it meets the
+    # reference line, walking straight on
+    # from where it is, if it gets there
+    # within `within` seconds: a copy of its
+    # dict. None if it stands, walks away, or
+    # is further off. Which way it goes: how
+    # far to the side it is now, and a step
+    # (0.1 m) on
+    if mover["speed"] <= 0:
+        return None
+    _, l = to_sl(reference_line, mover["x"], mover["y"])
+    _, l_next = to_sl(reference_line, *step_on(mover, 0.1))
+    closer_per_meter = (abs(l) - abs(l_next)) / 0.1
+    if closer_per_meter <= 0:
+        return None
+    distance = abs(l) / closer_per_meter
+    if distance / mover["speed"] > within:
+        return None
+    x, y = step_on(mover, distance)
+    return {**mover, "x": x, "y": y}
+
+
+def step_on(mover, distance):
+    # (x, y) `distance` meters on, the way a
+    # moving obstacle faces
+    angle = math.radians(mover["heading_deg"])
+    return (mover["x"] + distance * math.cos(angle),
+            mover["y"] + distance * math.sin(angle))
 
 
 def corners_of(obstacle):

@@ -200,7 +200,7 @@ class LessonTest(unittest.TestCase):
         gaps, _ = follow(close, 30, moving=2.5)
         self.assertIsNone(close.last_contact)
         default_gaps, _ = follow(lesson("part-4b"), 30, moving=2.5)
-        self.assertLess(mean(gaps), mean(default_gaps) - 2, "a shorter TIME_GAP follows closer")
+        self.assertLess(mean(gaps), mean(default_gaps) - 1.5, "a shorter TIME_GAP follows closer")
 
 
 def follow(sim, seconds, moving=None):

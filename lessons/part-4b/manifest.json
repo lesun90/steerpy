@@ -1,7 +1,7 @@
 {
   "title": "Part 4b: Speed Planner - When to Go and When to Wait",
   "model": "kinematic",
-  "expect": "A car drives ahead in the one lane: it slows down, stops and goes again, as in a traffic jam. The path planner keeps the car in its lane, and the speed planner decides how fast to drive along that path: it follows the car ahead at a gap, and stops behind it. The Scenario menu picks other scenes: people crossing back and forth at two crosswalks, or one person stepping out close in front. The ST panel shows time across and the distance along the path up: the car ahead is the hatched red region, the faint lines are the speed profiles the speed planner sampled (cruise to a speed by a time, stop at a point by a time, and one hard brake), redder the more each one pays for coming close to the region, and the black line is the one it chose.",
+  "expect": "A car drives ahead in the one lane: it slows down, stops and goes again, as in a traffic jam. The path planner keeps the car in its lane, and the speed planner decides how fast to drive along that path: it follows the car ahead at a gap, and stops behind it. The Scenario menu picks other scenes: people crossing back and forth at two crosswalks, one person stepping out close in front, or a city street with crates fallen on the road for the path planner to go around, while the speed planner waits for people and cars. The ST panel shows time across and the distance along the path up: the car ahead is the hatched red region, the faint lines are the speed profiles the speed planner sampled (cruise to a speed by a time, stop at a point by a time, and one hard brake), redder the more each one pays for coming close to the region, and the black line is the one it chose.",
   "try": [
     {
       "file": "planner.py",
@@ -25,7 +25,7 @@
       "file": "world_config.py",
       "name": "SCENARIO",
       "value": "\"Sudden crossing\"",
-      "effect": "a person steps out when the car is 20 m away. Watch how hard it brakes, and where it stands"
+      "effect": "a person steps out when the car is 12 m away. Watch how hard it brakes, and where it stands"
     }
   ]
 }

@@ -36,8 +36,8 @@ REPLAN_THRESHOLD = 0.5
 SAFE_GAP = 1.0
 WEIGHT_COLLISION = 200
 HIT_COST = 100000
-# lane keep: being off the lane's center
-# (meters, squared)
+# lane keep: being off the road's middle, the
+# reference line (meters, squared)
 WEIGHT_LANE_KEEP = 1
 # path consistency: being off the last plan
 # (meters, squared), so that the plan does
@@ -100,8 +100,8 @@ def planner(car, world_model):
     # list of RoadPoints
     reference_line = build_reference_line(car, world_model)
 
-    # 1. where to drive: the path profile,
-    # from the SL lattice. Points (x, y,
+    # 1. where to drive: the path, from the
+    # SL lattice. Points (x, y,
     # theta, kappa, s)
     path_profile = path_planner(car, world_model, reference_line)
 
@@ -137,9 +137,8 @@ def build_reference_line(car, world_model):
 
 def path_planner(car, world_model, reference_line):
     # where to drive, in six steps. Returns
-    # the path profile: points (x, y, theta,
-    # kappa, s), s from the car along the
-    # path
+    # the path: points (x, y, theta, kappa,
+    # s), s from the car along the path
     road_width = world_model.road_data["width"]
 
     # 1a. what is in the way: every obstacle
@@ -307,8 +306,8 @@ def collision_cost(s, l, boxes, car):
 
 
 def lane_keep_cost(l):
-    # our lane is the whole road: its center
-    # is the reference line, l 0
+    # the road's middle, the reference line,
+    # is l 0, beside the divider too
     return WEIGHT_LANE_KEEP * l ** 2
 
 
@@ -367,7 +366,7 @@ def path_to_xy(reference_line, start, joins):
     # back from SL to x and y: at every point
     # of the reference line from the start to
     # the path's end, step the path's l to
-    # the side. Returns the path profile:
+    # the side. Returns the path:
     # points (x, y, theta, kappa, s), s from
     # the car along the path
     points = []

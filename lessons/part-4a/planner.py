@@ -20,11 +20,11 @@ NODES_PER_LAYER = 5
 # road's edge (its boundary) a node may put
 # the car's side, in meters
 BOUNDARY_BUFFER = 1.0
-# the replan threshold: a new plan goes on
-# from the last one where the car is, if the
-# car is within REPLAN_THRESHOLD meters of it
-# sideways; else it replans from the car
-# itself
+# the replan threshold: a new trajectory
+# goes on from the last one where the car
+# is, if the car is within REPLAN_THRESHOLD
+# meters of it sideways; else it replans
+# from the car itself
 REPLAN_THRESHOLD = 0.5
 
 # what a path pays, for every meter.
@@ -39,9 +39,10 @@ HIT_COST = 100000
 # lane keep: being off the road's middle, the
 # reference line (meters, squared)
 WEIGHT_LANE_KEEP = 1
-# path consistency: being off the last plan
-# (meters, squared), so that the plan does
-# not change its mind
+# consistency: being off the last trajectory
+# (last_plan in the code; meters, squared),
+# so that the planner does not change its
+# mind
 WEIGHT_CONSISTENCY = 0.5
 # lateral change: sliding sideways (meters
 # sideways per meter along, squared)

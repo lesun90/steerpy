@@ -17,6 +17,7 @@ const PRESETS = {
   ],
 };
 const CUSTOM = 'Custom';
+const WRITTEN_KEPT = 20;          // the menu's own latest world files, which Undo may bring back
 
 const ownName = () => (workspace.lesson ? 'Lesson track' : 'Default track');
 const asRow = ({ x, y, length, width, heading_deg }) => [x, y, length, width, heading_deg];
@@ -25,7 +26,11 @@ export class Track {
   constructor(player, actions) {
     this.player = player;
     this.actions = actions;
-    this.tracks = {};                 // name -> { waypoints, obstacles, crosswalks, moving_obstacles, whole: start from the original file, scenario }
+    this.tracks = {};                 // name -> { waypoints, obstacles, crosswalks, moving_obstacles, whole: start from the base, scenario }
+    this.base = null;                 // the world file the menu's tracks come from: the original, or the reader's own with SCENARIOS
+    this.seen = null;                 // the world file that ran when the menu last looked
+    this.written = new Set();         // world files the menu wrote itself, which never become the base
+    this.learning = Promise.resolve();
     this.bigView = new BigView(player, changes => this._finishEditing(changes));
 
     $('terrain').addEventListener('click', event => {
@@ -39,28 +44,59 @@ export class Track {
     $('randomize').addEventListener('click', () => this._randomize());
   }
 
-  /** Call when Python is ready: learns the track that the original world file has, or each of its SCENARIOS. */
+  /** Call when Python is ready. From then on, the menu follows the world file that runs. */
   async init() {
-    const source = workspace.original.files[WORLD];
-    const original = await this.player.trackOf(source);
-    this.tracks = {};
-    for (const scenario of original?.scenarios ?? []) {
+    const original = workspace.original.files[WORLD];
+    this.originalScenarios = String((await this.player.trackOf(original))?.scenarios ?? []);
+    this.seen = this.player.ranFile(WORLD);
+    await this._follow(this.seen);
+  }
+
+  /**
+   * The menu lists the SCENARIOS of the reader's own world file, pasted or typed, when its scenarios
+   * are not the original's; else the original's tracks. A file the menu wrote keeps the base it came from.
+   */
+  _follow(source) {
+    this.learning = this.learning.then(async () => {
+      const original = workspace.original.files[WORLD];
+      let base = this.base ?? original;
+      if (source && !this.written.has(source)) {
+        const scenarios = source === original ? null : (await this.player.trackOf(source))?.scenarios;
+        base = scenarios && String(scenarios) !== this.originalScenarios ? source : original;
+      }
+      if (base !== this.base) await this._learn(base);
+      this.update();
+    }).catch(error => console.error(error));
+    return this.learning;
+  }
+
+  /** Learns the track that a world file has, or each of its SCENARIOS. */
+  async _learn(source) {
+    const own = await this.player.trackOf(source);
+    const tracks = {};
+    for (const scenario of own?.scenarios ?? []) {
       const chosen = await this.player.editWorld(source, { scenario });
       const track = chosen && await this.player.trackOf(chosen);
-      if (track) this.tracks[scenario] = { ...track, whole: true, scenario };
+      if (track) tracks[scenario] = { ...track, whole: true, scenario };
     }
-    if (original && !original.scenarios) {
-      this.tracks[ownName()] = { ...original, whole: true };
-      if (!workspace.lesson) this.tracks['Default + obstacles'] = { ...original, obstacles: OBSTACLES, whole: true };
+    if (own && !own.scenarios) {
+      tracks[ownName()] = { ...own, whole: true };
+      if (!workspace.lesson) tracks['Default + obstacles'] = { ...own, obstacles: OBSTACLES, whole: true };
     }
-    for (const [name, waypoints] of Object.entries(PRESETS)) this.tracks[name] = { waypoints, obstacles: [], crosswalks: [], moving_obstacles: [] };
-    this.update();
+    for (const [name, waypoints] of Object.entries(PRESETS)) tracks[name] = { waypoints, obstacles: [], crosswalks: [], moving_obstacles: [] };
+    this.tracks = tracks;
+    this.base = source;
   }
 
   /** Show the track in use. */
   update() {
     const { world, started, problem } = this.player;
     const usable = started && problem !== 'timeout' && this.actions.ready;
+    const ran = this.player.ranFile(WORLD);
+    if (this.base && ran && ran !== this.seen) {
+      this.seen = ran;
+      this._follow(ran);
+    }
     choose($('terrain'), button => button.dataset.terrain === (world?.terrain ?? 'smooth'));
     for (const control of [...$('terrain').children, $('preset'), $('editPath'), $('randomize')]) control.disabled = !usable;
 
@@ -82,13 +118,13 @@ export class Track {
   async _choosePath(name) {
     const { waypoints, obstacles, crosswalks, moving_obstacles, whole, scenario } = this.tracks[name];
     if (scenario) {
-      // from the original file, which has all of the scenario: only SCENARIO and the ground change
+      // from the base, which has all of the scenario: only SCENARIO and the ground change
       const { terrain } = this.player.world;
-      await this._edit({ terrain, scenario }, `${name}: SCENARIO = "${name}" is now in world_config.py.`, workspace.original.files[WORLD]);
+      await this._edit({ terrain, scenario }, `${name}: SCENARIO = "${name}" is now in world_config.py.`, this.base);
     } else if (whole) {
-      // from the original file, so that the car's start and the road width come back too
+      // from the base, so that the car's start and the road width come back too
       const { terrain } = this.player.world;
-      await this._edit({ terrain, obstacles, crosswalks }, `${name}: now in world_config.py.`, workspace.original.files[WORLD]);
+      await this._edit({ terrain, obstacles, crosswalks }, `${name}: now in world_config.py.`, this.base);
     } else {
       await this._edit({ waypoints, obstacles, crosswalks, moving_obstacles }, `${name}: the new waypoints are in world_config.py.`);
     }
@@ -135,6 +171,8 @@ export class Track {
 
   /** The track is saved at once, so that the same one is there on the next visit. */
   _use(source, message) {
+    this.written.add(source);
+    if (this.written.size > WRITTEN_KEPT) this.written.delete(this.written.values().next().value);
     return this.actions.change(WORLD, source, message, { takeOver: false, keep: WORLD });
   }
 }

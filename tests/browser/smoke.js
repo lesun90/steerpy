@@ -508,6 +508,42 @@ const flows = {
     assert.equal(await reader.hidden('edited'), true);
   },
 
+  /** On the plain page, a pasted world file with SCENARIOS lists them, and choosing one changes only SCENARIO. */
+  async pastedScenarios(reader) {
+    const { page } = reader;
+    const options = () => page.$eval('#preset', select => [...select.options].map(option => option.value));
+    await reader.without3D();
+    await reader.open();
+    await reader.until(() => document.getElementById('preset').value === 'Default track', 20000);
+    const pasted = await page.evaluate(async () => (await fetch('lessons/part-4b/world_config.py')).text());
+    await reader.write({ 'world_config.py': pasted });
+    await reader.click('#run');
+    await reader.until(() => document.getElementById('preset').value === 'Stop and go', 20000);
+    assert.deepEqual((await options()).slice(0, 4), ['Stop and go', 'Crosswalk', 'Sudden crossing', 'City street']);
+    assert(!(await options()).includes('Default track'));
+
+    await reader.set('preset', 'Crosswalk');
+    await reader.until(() => document.getElementById('toastText').textContent.startsWith('Crosswalk'), 10000);
+    assert.equal((await reader.player()).world.moving_obstacles.length, 5);
+    const crosswalk = pasted.replace(/^SCENARIO = .*$/m, 'SCENARIO = "Crosswalk"');
+    assert.equal(await reader.code('world_config.py'), crosswalk);
+    assert.equal(await page.$eval('#preset', select => select.value), 'Crosswalk');
+
+    // a path from the menu writes over the scene's lines, but the scenarios stay, and come back whole
+    await reader.set('preset', 'S-bends');
+    await reader.until(() => document.getElementById('toastText').textContent.startsWith('S-bends'), 10000);
+    assert.notEqual(await reader.code('world_config.py'), crosswalk);
+    await reader.set('preset', 'Crosswalk');
+    await reader.until(() => document.getElementById('toastText').textContent.startsWith('Crosswalk'), 10000);
+    assert.equal(await reader.code('world_config.py'), crosswalk);
+    assert.equal(await page.$eval('#preset', select => select.value), 'Crosswalk');
+
+    // Reset brings back the original file, and its tracks
+    await page.evaluate(() => window.steerpy.actions.reset());
+    await reader.until(() => document.getElementById('preset').value === 'Default track', 20000);
+    assert(!(await options()).includes('Crosswalk'));
+  },
+
   /** The track controls change only world_config.py, and the car drives on the result. */
   async track(reader) {
     const { page } = reader;

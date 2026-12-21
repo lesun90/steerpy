@@ -78,6 +78,7 @@ export class Player {
       return false;
     }
     this._applied = { files: { ...files }, model };
+    this.on.change();
     return true;
   }
 
@@ -99,6 +100,7 @@ export class Player {
       if (!this._accept(await this._ask('restart', { files, model }))) return false;
       this._newRun();
       this._applied = { files: { ...files }, model };
+      this.on.change();          // the Track card follows the world file that runs
       return true;
     }
     if (model !== now.model || changed(MODEL_FILE)) {
@@ -156,6 +158,9 @@ export class Player {
 
   /** {path, tightest_turn, car_turn} for these waypoints, or null */
   previewPath(waypoints) { return this._ask('preview_path', { waypoints }); }
+
+  /** The text of a file that the simulation runs now, or undefined. */
+  ranFile(name) { return this._applied?.files[name]; }
 
   /** { waypoints, obstacles } of a world file, or null. Obstacles are [x, y, length, width, heading]. */
   trackOf(source) { return this._ask('track', { source }); }

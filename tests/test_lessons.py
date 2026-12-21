@@ -37,7 +37,7 @@ def drive(sim, seconds):
     farthest = 0.0
     for _ in range(round(seconds * 60)):
         sim.step()
-        farthest = max(farthest, sim.off_path)
+        farthest = max(farthest, sim.off_middle)
     return farthest
 
 

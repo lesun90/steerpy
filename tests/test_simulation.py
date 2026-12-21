@@ -41,7 +41,7 @@ class Part1(unittest.TestCase):
         for _ in range(seconds * 60):
             sim.step()
             driven += sim.car.speed / 60
-            farthest = max(farthest, sim.off_path)
+            farthest = max(farthest, sim.off_middle)
         return driven / track, farthest
 
     def test_finishes_a_lap_on_the_road_at_5_mps(self):
@@ -87,18 +87,18 @@ class Rates(unittest.TestCase):
             self.assertEqual([line["color"] for line in sim.lines], ["red"])
 
 
-class OffPath(unittest.TestCase):
+class OffMiddle(unittest.TestCase):
     def test_the_max_is_the_farthest_of_this_run(self):
         sim = part1()
-        offs = [sim.off_path]
+        offs = [sim.off_middle]
         for _ in range(900):
             sim.step()
-            offs.append(sim.off_path)
+            offs.append(sim.off_middle)
         shown = sim.snapshot()
-        self.assertEqual(shown["off_path_max"], max(offs))
-        self.assertGreater(shown["off_path_max"], shown["off_path"])
+        self.assertEqual(shown["off_middle_max"], max(offs))
+        self.assertGreater(shown["off_middle_max"], shown["off_middle"])
         sim.restart()
-        self.assertEqual(sim.off_path_max, sim.off_path)
+        self.assertEqual(sim.off_middle_max, sim.off_middle)
 
 
 class Restart(unittest.TestCase):

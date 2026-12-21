@@ -36,11 +36,11 @@ class PathEdits(unittest.TestCase):
     def test_the_car_starts_on_the_path_and_faces_along_it(self):
         source = world_file.with_path(PART1["world_config.py"], SQUARE)
         sim = simulate({**PART1, "world_config.py": source})
-        self.assertLess(sim.off_path, 0.01)
+        self.assertLess(sim.off_middle, 0.01)
         (x0, y0), (x1, y1) = sim.road.path[:2]
         self.assertAlmostEqual(sim.car.angle, math.degrees(math.atan2(y1 - y0, x1 - x0)), delta=0.1)
         sim.run(1200)
-        self.assertLess(sim.off_path, 4.0)
+        self.assertLess(sim.off_middle, 4.0)
 
     def test_other_ways_to_write_waypoints(self):
         for source in (

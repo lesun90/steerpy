@@ -104,14 +104,14 @@ const flows = {
     await reader.without3D();
     await reader.open('?lesson=part-1');
     await reader.until(() => window.steerpy.player.state.time > 6, 25000);
-    const { speed, off_path, rate, target_speed } = await reader.player();
+    const { speed, off_middle, rate, target_speed } = await reader.player();
     assert(Math.abs(speed - 5) < 0.5, `speed ${speed}`);
     assert.equal(target_speed, 5);
-    assert(off_path < 2, `off path by ${off_path}`);
+    assert(off_middle < 2, `off the middle by ${off_middle}`);
     assert(rate > 0.9, `ran at ${rate} of real time`);
     assert.match(await reader.text('speedValue'), /^[45]\.\d\d \/ 5\.0$/);
-    assert.match(await reader.text('offPath'), /^off path \d\.\d\d m$/);
-    assert.match(await reader.text('offPathMax'), /^max \d\.\d\d m$/);
+    assert.match(await reader.text('offMiddle'), /^off middle \d\.\d\d m$/);
+    assert.match(await reader.text('offMiddleMax'), /^max \d\.\d\d m$/);
     assert.match(await reader.text('status'), /Running/);
 
     await reader.click('#pause');
@@ -549,7 +549,7 @@ const flows = {
     const { page } = reader;
     const waypoints = () => page.evaluate(() => window.steerpy.player.world.waypoints);
     const written = async () => [...(await reader.code('world_config.py')).matchAll(/^ +\((-?[\d.]+), (-?[\d.]+)\),/gm)].map(m => [Number(m[1]), Number(m[2])]);
-    const runs = () => reader.until(() => window.steerpy.player.state.speed > 2 && window.steerpy.player.state.off_path < 1 && !window.steerpy.player.paused);
+    const runs = () => reader.until(() => window.steerpy.player.state.speed > 2 && window.steerpy.player.state.off_middle < 1 && !window.steerpy.player.paused);
     const point = i => page.evaluate(i => {
       const { x, y, width, height } = document.querySelectorAll('#handles button')[i].getBoundingClientRect();
       return [x + width / 2, y + height / 2];

@@ -72,8 +72,8 @@ function draw(now) {
   topView.draw(now);
   $('beforeKey').hidden = !player.trailBefore.length;
   track.bigView.draw();
-  $('offPath').textContent = `off path ${state.off_path.toFixed(2)} m`;
-  $('offPathMax').textContent = `max ${state.off_path_max.toFixed(2)} m`;
+  $('offMiddle').textContent = `off middle ${state.off_middle.toFixed(2)} m`;
+  $('offMiddleMax').textContent = `max ${state.off_middle_max.toFixed(2)} m`;
   drawPlots(player);
   drawPanels(state);
   showBeams(player);

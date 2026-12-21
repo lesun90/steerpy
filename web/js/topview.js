@@ -50,7 +50,7 @@ export function drawTopView(canvas, player, camera, edit = null) {
     stroke(ctx, [...trail, [state.x, state.y]], INK, 2 * pixel);
     for (const line of state.lines) drawReaderLine(ctx, line, pixel);
     drawCar(ctx, state, limits, pixel);
-    if (state.off_path > 0.03) stroke(ctx, [[state.x, state.y], state.path_point], '#a32014', 2.5 * pixel);
+    if (state.off_middle > 0.03) stroke(ctx, [[state.x, state.y], state.middle_point], '#a32014', 2.5 * pixel);
   }
   ctx.restore();
   drawScaleBar(ctx, camera.scale, height);

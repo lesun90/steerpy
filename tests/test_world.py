@@ -128,7 +128,7 @@ class Ground(unittest.TestCase):
         farthest = 0.0
         for _ in range(85 * 60):
             sim.step()
-            farthest = max(farthest, sim.off_path)
+            farthest = max(farthest, sim.off_middle)
         self.assertLess(farthest, sim.road.width / 2)
 
     def test_bumps_and_rocks_are_few_and_not_steep(self):

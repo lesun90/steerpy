@@ -18,7 +18,9 @@ LAYERS = 3
 NODES_PER_LAYER = 5
 # the boundary buffer: how close to the
 # road's edge (its boundary) a node may put
-# the car's side, in meters
+# the car's side, in meters: smaller than
+# Part 4a's 1.0, so that on a 5 m road the
+# five nodes spread over 2.5 m, not 1 m
 BOUNDARY_BUFFER = 0.25
 # the replan threshold: a new plan goes on
 # from the last one where the car is, if the

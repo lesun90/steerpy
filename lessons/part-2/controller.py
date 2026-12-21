@@ -2,8 +2,8 @@
 import math
 import random
 
-# how far ahead the controller predicts,
-# in control steps of 0.1 seconds
+# how far ahead the controller predicts, in
+# control steps of 0.1 seconds
 HORIZON = 12
 # how many control steps to drive before
 # thinking again
@@ -27,16 +27,16 @@ SEARCH = "gradient_descent"
 SAMPLES = 200
 # gradient_descent: strides downhill
 ITERATIONS = 8
-# how long one stride is, counted over all 24
-# numbers together
+# how long one stride is: a pedal that got
+# all of it would move this much
 STEP_SIZE = 0.3
 # how far the foot feels around
 NUDGE = 0.05
 # begin with the last controls?
 WARM_START = True
 
-# the model: what the controller knows
-# about the car
+# the model: what the controller knows about
+# the car
 MAX_STEER = 40   # degrees
 ENGINE = 12      # m/s faster per s
 FRICTION = 0.16  # speed lost per s
@@ -219,10 +219,9 @@ def nudged(controls, i, pedal_nudge, wheel_nudge):
 
 
 def length_of(slope):
-    # how steep the slope is, over all its
-    # numbers together: the length of the
-    # arrow they make (Pythagoras, in 24
-    # directions at once)
+    # how steep the slope is, over all pedals
+    # and wheels together: square each, add
+    # them up, and take the square root
     numbers = []
     for pedal_slope, wheel_slope in slope:
         numbers.append(pedal_slope)

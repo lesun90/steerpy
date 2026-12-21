@@ -776,7 +776,11 @@ def catmull_rom(p0, p1, p2, p3, t):
 def join_color(obstacle_cost, strength):
     # purple when a join pays nothing for
     # obstacles, red when it pays a lot
-    red = min(1.0, obstacle_cost / WEIGHT_COLLISION)
+    if WEIGHT_COLLISION > 0:
+        red = min(1.0, obstacle_cost / WEIGHT_COLLISION)
+    else:
+        # a weight of 0: only a hit is red
+        red = float(obstacle_cost > 0)
     alpha = strength + (1 - strength) * red
     return (f"rgba({170 + 60 * red:.0f}, {90 - 60 * red:.0f}, "
             f"{255 - 215 * red:.0f}, {alpha:.2f})")

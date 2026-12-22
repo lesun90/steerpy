@@ -2,6 +2,7 @@
 import { $ } from './dom.js';
 import { log } from './console.js';
 import * as editor from './editor.js';
+import { setConstant } from './constant.js';
 import { exportFile, importFile } from './transfer.js';
 import { hideStopped, hideToast, toast } from './status.js';
 import { changedFiles, chooseModel, currentFiles, restore, save, saveFile, snapshot, workspace } from './workspace.js';
@@ -101,16 +102,13 @@ export class Actions {
 
   /** suggestion: {file, name, value, effect} from a lesson: change one constant and start over. */
   async try({ file, name, value, effect }) {
-    const line = new RegExp(`^([ \\t]*${name}[ \\t]*=[ \\t]*)[^#\\n]*?([ \\t]*(?:#.*)?)$`, 'm');
-    const source = editor.getCode(file);
-    const found = line.exec(source);
-    if (!found) {
+    const changed = setConstant(editor.getCode(file), name, value);
+    if (!changed) {
       toast(`${file} has no line that sets ${name}.`);
       return;
     }
-    const text = source.slice(0, found.index) + found[1] + value + found[2] + source.slice(found.index + found[0].length);
-    editor.goToLine(file, source.slice(0, found.index).split('\n').length);
-    await this.change(file, text, `${name} = ${value}: ${effect}.`, { restart: true });
+    editor.goToLine(file, changed.line);
+    await this.change(file, changed.text, `${name} = ${value}: ${effect}.`, { restart: true });
   }
 
   selectModel(name) {

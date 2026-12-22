@@ -409,3 +409,25 @@ dialog .button { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* ---- inside another page (web/js/embed.js): the 3D view with what data-show names, and none of the tools */
+
+#app[data-embed] {
+  height: 100%; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr);
+  grid-template-areas: "stage" "side" "log";
+}
+#app[data-embed][data-show~=top] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "stage top" "side side" "log log"; }
+#app[data-embed] :is(.head, .code, .foot, .switch, .track, #toast, #viewHint) { display: none; }
+#app[data-embed] .side { display: flex; flex-direction: row; gap: 10px; }
+#app[data-embed] .top-view { grid-area: top; min-height: 0; }
+#app[data-embed] .plot { flex: 1 1 0; min-width: 0; }
+#app[data-embed] .plot canvas { height: clamp(110px, 27vh, 230px); }
+#app[data-embed]:not([data-show~=top]) .top-view,
+#app[data-embed]:not([data-show~=speed]) .plot:has(#speedPlot),
+#app[data-embed]:not([data-show~=steer]) .plot:has(#steerPlot),
+#app[data-embed]:not([data-show~=SL]) .plot[data-panel=SL],
+#app[data-embed]:not([data-show~=ST]) .plot[data-panel=ST],
+#app[data-embed]:not([data-show~=log]) .embed-log { display: none; }
+.embed-log { grid-area: log; display: flex; align-items: center; min-height: 30px; }
+.embed-log h2 { border: 0; }
+.embed-log p { padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

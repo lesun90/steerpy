@@ -1,11 +1,11 @@
 // A lesson is a blog post's code, opened with ?lesson=<id>. See lessons/ for the files.
 import { $ } from './dom.js';
 
-const FILES = ['world_config.py', 'planner.py', 'controller.py'];
+export const LESSON_FILES = ['world_config.py', 'planner.py', 'controller.py'];
 
 export const requestedLesson = () => new URLSearchParams(location.search).get('lesson');
 
-/** Returns {id, title, model, expect, try, files}, or null if there is no such lesson. */
+/** Returns {id, title, model, expect, try, edits, files}, or null if there is no such lesson. */
 export async function loadLesson(id) {
   if (!/^[\w-]+$/.test(id)) return null;
   const read = async name => {
@@ -14,8 +14,8 @@ export async function loadLesson(id) {
     return response.text();
   };
   try {
-    const [manifest, ...sources] = await Promise.all(['manifest.json', ...FILES].map(read));
-    return { id, ...JSON.parse(manifest), files: Object.fromEntries(FILES.map((name, i) => [name, sources[i]])) };
+    const [manifest, ...sources] = await Promise.all(['manifest.json', ...LESSON_FILES].map(read));
+    return { id, ...JSON.parse(manifest), files: Object.fromEntries(LESSON_FILES.map((name, i) => [name, sources[i]])) };
   } catch (error) {
     console.warn(error);
     return null;

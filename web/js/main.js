@@ -16,6 +16,7 @@ import { drawPanels } from './panels.js';
 import { initSettings, showBeams, showSettings } from './settings.js';
 import { initKeyboard } from './keyboard.js';
 import { loadLesson, requestedLesson, showLesson, showMissingLesson } from './lesson.js';
+import { Embed, isEmbedded } from './embed.js';
 import { hideLoading, showLoadError, showLoading, showProgress, showStopped, updateStatus } from './status.js';
 
 const player = new Player({
@@ -29,6 +30,7 @@ const actions = new Actions(player, showView);
 const view3d = new View3D(player);
 const track = new Track(player, actions);
 const topView = new FollowView(player);
+const embed = isEmbedded() ? new Embed({ player, actions, track, topView }) : null;
 
 /** On a phone, driving and code take turns. */
 function showView(view) {
@@ -69,6 +71,7 @@ function draw(now) {
   view3d.draw(now);
   const { state } = player;
   if (!state) return;
+  embed?.draw(now);
   topView.draw(now);
   $('beforeKey').hidden = !player.trailBefore.length;
   track.bigView.draw();
@@ -112,7 +115,7 @@ async function openCode(sources, lessonId) {
     files: { ...own, ...lesson?.files },
     models: Object.fromEntries(CAR_MODELS.map(name => [name, sources[`car_models/${name}.py`]])),
     model: lesson?.model ?? 'kinematic',
-  }, lesson || null);
+  }, lesson || null, { saved: !embed });
   if (lesson) showLesson(lesson, suggestion => actions.try(suggestion));
   else if (lessonId) showMissingLesson(lessonId);
   editor.enableEditor();
@@ -134,7 +137,7 @@ async function start() {
     showLoading('Downloading Python');
     const python = player.boot(sources);
     await Promise.all([openCode(sources, requestedLesson()), editorReady]);
-    $('loadingText').textContent = 'The first visit downloads about 5 MB. You can edit the code while you wait.';
+    if (!embed) $('loadingText').textContent = 'The first visit downloads about 5 MB. You can edit the code while you wait.';
     view3d.load();
     const version = await python;
     log('info', `Python ${version} is ready.`);
@@ -144,6 +147,7 @@ async function start() {
     await track.init();
     hideLoading();
     showPlayer();
+    embed?.ready();
   } catch (error) {
     console.error(error);
     showLoadError(`${error.message || 'Python did not load'}. Check your connection and reload the page.`);

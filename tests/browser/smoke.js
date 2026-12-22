@@ -415,6 +415,67 @@ const flows = {
     assert.equal((await before()).seconds + (await before()).trail, 0);
   },
 
+  /** A lesson in a frame of another page, which starts its runs. */
+  async embed(reader) {
+    const { page } = reader;
+    await reader.without3D();
+    const other = reader.url.replace('index.html', 'robots.txt');
+    await page.goto(other);
+    const saved = '# mine\nKP_SPEED = 9\n';
+    await page.evaluate((url, saved) => {
+      localStorage.setItem('steerpy.lesson.part-1.controller.py', saved);
+      window.told = [];
+      window.addEventListener('message', event => window.told.push(event.data));
+      const frame = Object.assign(document.createElement('iframe'), { src: url + '?lesson=part-1&embed', width: 700, height: 500 });
+      document.body.append(frame);
+      window.send = message => frame.contentWindow.postMessage({ to: 'steerpy', ...message }, '*');
+    }, reader.url, saved);
+    await reader.until(() => window.told.some(({ event }) => event === 'ready'), 60000);
+    const frame = page.frames().find(frame => frame.url().includes('embed'));
+    const car = () => frame.evaluate(() => {
+      const { player, editor } = window.steerpy;
+      return { time: player.state.time, speed: player.state.speed, paused: player.paused, code: editor.getCode('controller.py') };
+    });
+
+    const before = await car();
+    assert.equal(before.time, 0, 'the car waits for the first run');
+    assert(!before.code.includes('# mine'), "the lesson's code, not the reader's");
+    const shown = await frame.evaluate(() => ['run', 'openSettings', 'editPath', 'pause'].filter(id => document.getElementById(id).checkVisibility()));
+    assert.deepEqual(shown, [], 'none of the tools');
+
+    await page.evaluate(() => window.send({ action: 'run', run: 1, set: { KI_SPEED: 0 } }));
+    await reader.until(() => window.told.some(({ event, run, time }) => event === 'time' && run === 1 && time > 5), 20000);
+    const alone = await car();
+    assert.match(alone.code, /^KI_SPEED = 0$/m);
+    assert(Math.abs(alone.speed - 4.41) < 0.02, `P alone ends up at ${alone.speed}`);
+
+    // the next run starts from the lesson again, and a pause right after it is not lost
+    await page.evaluate(() => { window.send({ action: 'run', run: 2, set: { KP_SPEED: 1 } }); window.send({ action: 'pause' }); });
+    await frame.waitForFunction(() => window.steerpy.player.paused);
+    const next = await car();
+    assert.match(next.code, /^KI_SPEED = 0\.02$/m);
+    assert.match(next.code, /^KP_SPEED = 1$/m);
+    assert(next.time < 1);
+
+    // lists over several lines, another lesson with one of its edits, and fast forward up to a time
+    await page.evaluate(() => {
+      window.send({ action: 'show', parts: ['top', 'log'], zoom: 0.5 });
+      window.send({ action: 'run', run: 4, lesson: 'part-4a', set: { obstacles: [[1, 2, 3, 4, 0]] }, fast: { speed: 4, until: 2 } });
+    });
+    await reader.until(() => window.told.some(({ run, time }) => run === 4 && time > 2.5), 20000);
+    const [world, scale, top] = await frame.evaluate(() => [window.steerpy.player.world.obstacles.length, window.steerpy.player.timeScale,
+      document.getElementById('topCanvas').checkVisibility()]);
+    assert.deepEqual([world, scale, top], [1, 1, true]);
+    await page.evaluate(() => window.send({ action: 'run', run: 5, lesson: 'part-2', edit: 'touch or not' }));
+    await reader.until(() => window.told.some(({ run }) => run === 5));
+    assert.match((await car()).code, /total \+= WEIGHT_CRASH$/m);
+
+    await page.evaluate(() => window.send({ action: 'run', run: 3, set: { KI_SPEED: '0; import os' } }));
+    await reader.until(() => window.told.some(({ event, run }) => event === 'error' && run === 3));
+    assert(!(await car()).code.includes('import os'), 'only values');
+    assert.equal(await page.evaluate(() => localStorage.getItem('steerpy.lesson.part-1.controller.py')), saved);
+  },
+
   async lessons(reader) {
     const { page } = reader;
     const keys = () => page.evaluate(() => Object.keys(localStorage).filter(key => key !== 'steerpy.show3d').sort());

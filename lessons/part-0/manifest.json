@@ -6,5 +6,8 @@
     {"file": "controller.py", "name": "STEER", "value": "-0.1", "effect": "watch TOP VIEW for half a minute"},
     {"file": "controller.py", "name": "PEDAL", "value": "0.2", "effect": "compare SPEED with the faint line, which is the run before"},
     {"file": "controller.py", "name": "PEDAL", "value": "-0.5", "effect": "watch SPEED, and which way the car goes"}
-  ]
+  ],
+  "edits": {
+    "missing bracket": {"file": "controller.py", "find": "[PEDAL, STEER]", "replace": "[PEDAL, STEER"}
+  }
 }

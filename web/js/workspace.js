@@ -10,13 +10,15 @@ export const workspace = {
   original: null,            // {files, models, model}: what Reset brings back
   model: 'kinematic',        // the car model in use
   models: {},                // source of every car model, edited one at a time
+  saved: true,               // the reader's changes are kept in this browser
 };
 
-/** original: see above. Opens it, with the reader's saved changes on top. */
-export function openWorkspace(original, lesson) {
+/** original: see above. Opens it, with the reader's saved changes on top. saved: false leaves those alone. */
+export function openWorkspace(original, lesson, { saved: keep = true } = {}) {
   workspace.lesson = lesson;
   workspace.original = original;
-  const saved = storage.load(lesson?.id);
+  workspace.saved = keep;
+  const saved = keep ? storage.load(lesson?.id) : { files: {}, models: {} };
   const world = 'world_config.py';
   if (!lesson && saved.files[world] && isOldDefault(saved.files[world], original.files[world])) delete saved.files[world];
   restore({
@@ -76,6 +78,7 @@ export function saveFile(name) {
 }
 
 function trySaving(write) {
+  if (!workspace.saved) return;
   try {
     write();
   } catch (error) {

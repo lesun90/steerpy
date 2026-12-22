@@ -31,7 +31,8 @@ export class Track {
     this.seen = null;                 // the world file that ran when the menu last looked
     this.written = new Set();         // world files the menu wrote itself, which never become the base
     this.learning = Promise.resolve();
-    this.bigView = new BigView(player, changes => this._finishEditing(changes));
+    this.finished = null;             // promise: what the path editor changed last is in use
+    this.bigView = new BigView(player, changes => { this.finished = this._finishEditing(changes); });
 
     $('terrain').addEventListener('click', event => {
       const { terrain } = event.target.dataset;
@@ -40,7 +41,7 @@ export class Track {
       }
     });
     $('preset').addEventListener('change', event => this._choosePath(event.target.value));
-    $('editPath').addEventListener('click', () => this._startEditing());
+    $('editPath').addEventListener('click', () => this.startEditing());
     $('randomize').addEventListener('click', () => this._randomize());
   }
 
@@ -130,7 +131,7 @@ export class Track {
     }
   }
 
-  async _startEditing() {
+  async startEditing() {
     const { player } = this;
     await this.actions.applying;       // after a quick Undo the old path would show
     if (this.bigView.editing) return;

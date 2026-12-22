@@ -2,6 +2,7 @@
 import { $ } from './dom.js';
 
 const SLOW = 0.9;            // below this share of real time, say so
+const MENU_SPEED = 2;        // the fastest in Settings; a post's steps go faster, and may fall behind
 const HIT_S = 1;             // simulated time that a hit stays on the label
 const TOAST_MS = 6000;
 const UNDO_MS = 12000;       // longer, so that there is time to reach the button
@@ -31,6 +32,7 @@ function describe({ problem, paused, manual, speed, stepMs, state, timeScale, st
   if (!ready || !started) return ['', 'iconLoading', 'Loading', ''];
   if (paused) return ['', 'iconPause', 'Paused', time];
   if (state?.last_contact != null && state.time - state.last_contact < HIT_S) return ['warn', 'iconWarning', 'Hit an obstacle', time];
+  if (timeScale > MENU_SPEED) return ['', 'iconPlay', 'Fast forward', time];
   // Python has 1/60 s for a step; below that, something else keeps the computer busy
   const why = stepMs * timeScale > 12 ? `your code takes ${stepMs.toFixed(0)} ms per step` : 'this computer is busy';
   if (speed < SLOW) return ['warn', 'iconWarning', `Running at ${(speed * timeScale).toFixed(1)}× speed`, why];

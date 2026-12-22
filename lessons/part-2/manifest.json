@@ -6,5 +6,8 @@
     {"file": "controller.py", "name": "WEIGHT_LINE", "value": "20", "effect": "watch what it does at the obstacle now"},
     {"file": "controller.py", "name": "HORIZON", "value": "2", "effect": "watch the first 4 seconds, and the obstacle"},
     {"file": "controller.py", "name": "SEARCH", "value": "\"random_sampling\"", "effect": "watch the grey lines in TOP VIEW, and STEERING"}
-  ]
+  ],
+  "edits": {
+    "touch or not": {"file": "controller.py", "find": "WEIGHT_CRASH * too_close", "replace": "WEIGHT_CRASH"}
+  }
 }

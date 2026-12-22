@@ -105,7 +105,10 @@ A lesson is a folder in `lessons/` named after its id:
 - `manifest.json`:
   - `title` and `model` (car model)
   - `expect`: one sentence on what the reader will see
+  - `edits` (optional): changes to the code that a value cannot say, by name, each with `file`, `find` and `replace`. A post's steps start a run with one (see below).
   - `try` (optional): values for the reader to try. Each has `file`, `name`, `value` and `effect`, and the page shows it as a button. `effect` says what to watch, such as `watch when it leaves the road`, and not the result, so that the reader can guess first. A test checks that the name is in the file.
+
+`?lesson=part-1&embed` is for a frame in another page: it shows only the car and a few plots, and that page starts the runs with messages, which are listed in `web/js/embed.js`. The blog's step-by-step posts use it. The other page can set the lesson's constants to values and apply the lesson's `edits`, but not run code of its own. It never reads or changes the reader's saved code.
 
 To add one, also put `steerpy_lesson: <id>` in the post's front matter, which shows the "Open in SteerPy" button. In the blog repo, `python3 scripts/check_lessons.py` fails when a lesson and its post differ.
 

@@ -49,6 +49,7 @@ export class Scene3D {
     Object.assign(this.sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 60 });
     this.sky = makeSky();
     this.car = makeCar();
+    this.ghost = null;             // made when a run before is shown for the first time
     this.scene.add(this.sun, this.sun.target, this.sky, this.car.root);
     this._addPlannedStrip();
     this._addDust();
@@ -135,6 +136,7 @@ export class Scene3D {
     const { behind, ...pose } = this.shown.update(player, seconds);
     const state = { ...player.state, ...pose };
     this.car.update(state, limits);
+    this._placeGhost(player.ghostAt(player.state.time - behind), state, limits);
     this.movers.update(state.movers.map(([x, y, heading, speed, walked]) => {
       const back = speed * behind;
       return [x - back * Math.cos(heading * RADIANS), y - back * Math.sin(heading * RADIANS), heading, speed, walked - back];
@@ -180,6 +182,20 @@ export class Scene3D {
     this.sky.position.set(eye.position.x, eye.position.y, 0);
     this.sun.position.set(state.x - 13, state.y + 11, this.height + 17);
     this.sun.target.position.set(state.x, state.y, this.height);
+  }
+
+  /** The run before, driving along at its own time. at: from Player.ghostAt(). */
+  _placeGhost(at, state, limits) {
+    if (at && !this.ghost) {
+      this.ghost = makeCar(true);
+      this.scene.add(this.ghost.root);
+    }
+    if (!this.ghost) return;
+    this.ghost.root.visible = Boolean(at);
+    if (!at) return;
+    // it sits on its springs as our car does, on the ground where it is
+    this.ghost.update({ ...state, ...at, front_wheels_deg: [0, 0, 0, 0], wheel_spin: at.speed * state.time / 0.42 }, limits);
+    this.ghost.root.position.z = this.ground.height(at.x, at.y) - this.ground.height(state.x, state.y);
   }
 
   _instances(geometry, material, count) {

@@ -15,6 +15,7 @@ const BEHAVIOR = ['planner.py', 'controller.py', 'simulate_one_step.py'];
 
 export const HISTORY_S = 20;
 const RECORD_S = 120;          // of each run, to compare the next one with
+const GHOST_FROM_M = 1.5;     // closer than this to our car, the run before would only blur it
 const SHORT_RUN_S = 1;         // too short to compare with, such as a second press of Restart run
 
 export class Player {
@@ -42,10 +43,11 @@ export class Player {
     this.model = 'kinematic';
     this.trail = [];             // [x, y, heading], ten per second
     this.poses = [];             // [time, x, y, heading], every step of the last POSES_S seconds
-    this.history = [];           // [time, speed, steer angle, target speed or null]
+    this.history = [];           // [time, speed, steer angle, target speed or null, x, y, heading]
     this.record = [];            // the same, from the start of this run
     this.before = null;          // the record of the run before this one
     this.trailBefore = [];       // and its trail
+    this.ghost = false;          // show where that run was at this time of its own
     this.speed = 1;              // simulated time / time asked for
     this.stepMs = 0;             // what one step takes Python
 
@@ -120,8 +122,7 @@ export class Player {
     this.customized = false;
     this.setPaused(false);
     const worked = await this.start(files, model, {});
-    this.before = null;
-    this.trailBefore = [];
+    this.forgetBefore();
     return worked;
   }
 
@@ -170,6 +171,19 @@ export class Player {
     this.problem = null;
     this._singleSteps = 0;
     this.on.change();
+  }
+
+  /** The run before at this time since its start, as {x, y, heading_deg, speed}, or null when there is none to show. */
+  ghostAt(time) {
+    const row = this.ghost && this.before?.[Math.round(time / DT) - 1];
+    if (!row || Math.hypot(row[4] - this.state.x, row[5] - this.state.y) < GHOST_FROM_M) return null;
+    return { x: row[4], y: row[5], heading_deg: row[6], speed: row[1] };
+  }
+
+  /** The next run has nothing to be compared with. */
+  forgetBefore() {
+    this.before = null;
+    this.trailBefore = [];
   }
 
   stepOnce() {
@@ -232,7 +246,7 @@ export class Player {
     if (!reply) return;
 
     for (const [time, speed, steer, target, x, y, heading] of reply.samples) {
-      const row = [time, speed, steer, target];
+      const row = [time, speed, steer, target, x, y, heading];
       this.history.push(row);
       if (time <= RECORD_S) this.record.push(row);
       if (Math.round(time / DT) % TRAIL_EVERY === 0) this.trail.push([x, y, heading]);

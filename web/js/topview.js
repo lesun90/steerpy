@@ -2,6 +2,7 @@
 import { fitCanvas } from './dom.js';
 import { drawLook } from './obstacle-looks.js';
 import { drawMoverLook } from './mover-looks.js';
+import { drawNote, lit, pointers } from './pointers.js';
 import { isPlanned, mixSpeedColor, speedChange } from './planned.js';
 import { ZEBRA_BAR_M, zebraBars } from './zebra.js';
 
@@ -47,13 +48,23 @@ export function drawTopView(canvas, player, camera, edit = null) {
   stroke(ctx, path ? trail : trailBefore, FAINT, 2 * pixel);
   if (!path && state) {
     if (lidarOn && state.lidar) drawLidar(ctx, state, settings.lidar_range, pixel);
-    stroke(ctx, [...trail, [state.x, state.y]], INK, 2 * pixel);
+    stroke(ctx, [...trail, [state.x, state.y]], ...lit('track', INK, 2 * pixel));
     for (const line of state.lines) drawReaderLine(ctx, line, pixel);
+    const ghost = player.ghostAt(state.time);
+    if (ghost) {
+      ctx.globalAlpha = 0.4;
+      drawCar(ctx, { ...ghost, front_wheels_deg: [0, 0] }, limits, pixel);
+      ctx.globalAlpha = 1;
+    }
     drawCar(ctx, state, limits, pixel);
-    if (state.off_middle > 0.03) stroke(ctx, [[state.x, state.y], state.middle_point], '#a32014', 2.5 * pixel);
+    if (state.off_middle > 0.03) stroke(ctx, [[state.x, state.y], state.middle_point], ...lit('error', '#a32014', 2.5 * pixel));
   }
   ctx.restore();
   drawScaleBar(ctx, camera.scale, height);
+  if (edit) return;
+  for (const note of pointers.notes) {
+    if (note.on === 'map') drawNote(ctx, note, width / 2 + (note.at[0] - camera.x) * camera.scale, height / 2 - (note.at[1] - camera.y) * camera.scale, width, height);
+  }
 }
 
 /** A camera that shows all of these points. */
@@ -101,7 +112,7 @@ function drawRoad(ctx, path, { width, closed, side_roads: sides = [] }, pixel) {
   stroke(ctx, path, '#ded6c1', width, closed);
   // the dashed middle: only the road that the car follows has one
   ctx.setLineDash([7 * pixel, 5 * pixel]);
-  stroke(ctx, path, '#064a52', 2 * pixel, closed);
+  stroke(ctx, path, ...lit('middle', '#064a52', 2 * pixel), closed);
   ctx.setLineDash([]);
 }
 
@@ -187,10 +198,11 @@ function drawReaderLine(ctx, line, pixel) {
     points.forEach(([x, y], i) => {
       if (last && Math.hypot(x - last[0], y - last[1]) < 7 * pixel) return;
       last = [x, y];
+      const [, size] = lit('planner', '', 2.3 * pixel);
       const [r, g, b] = mixSpeedColor(STEADY, speedChange(points, i)).map(part => Math.round(part * 255));
       ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.beginPath();
-      ctx.arc(x, y, 2.3 * pixel, 0, 7);
+      ctx.arc(x, y, size, 0, 7);
       ctx.fill();
     });
     return;

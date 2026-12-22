@@ -172,7 +172,8 @@ function link(part, from, to) {
   part.scale.z = length;
 }
 
-export function makeCar() {
+/** pale: the ghost of a run before, see-through and without a shadow. */
+export function makeCar(pale = false) {
   const looks = {
     paint: material(0xc9502e, { roughness: 0.55 }),
     black: material(0x25272b),
@@ -184,6 +185,13 @@ export function makeCar() {
     lamp: material(0xfff3d2, { emissive: 0xffe2a0, emissiveIntensity: 0.55 }),
     tail: material(0xf08a24, { emissive: 0xd8481a, emissiveIntensity: 0.4 }),
   };
+  if (pale) {
+    for (const look of Object.values(looks)) {
+      look.color.lerp(new THREE.Color(0xffffff), 0.55);
+      look.emissive.set(0x000000);
+      Object.assign(look, { transparent: true, opacity: 0.42, depthWrite: true });
+    }
+  }
   const root = new THREE.Group(), body = makeBody(looks);
   root.add(body);
 
@@ -234,5 +242,6 @@ export function makeCar() {
       gears.position.set(a.front * x, 0, (a.height + b.height) / 2);
     }
   }
+  if (pale) root.traverse(part => { part.castShadow = part.receiveShadow = false; });
   return { root, update };
 }

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo: a post and SteerPy on one bench</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.20/lib/codemirror.min.css">
+<link rel="stylesheet" href="../web/css/tokens.css"><link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="bench">
+  <section class="text">
+    <div class="where"><b id="title"></b><select id="chapter" aria-label="Chapter"></select><span id="dots"></span><span id="count"></span></div>
+    <p id="welcome" hidden></p>
+    <div id="step"></div>
+    <button class="link" id="open" type="button">Show the code</button>
+    <div class="code" id="code" hidden>
+      <div class="head"><b id="file">controller.py</b><button class="link" id="all" type="button"></button><button class="link" id="forMe" type="button" hidden></button><button class="link" id="reset" type="button" hidden aria-label="Reset the code">↺<span> Reset</span></button><a class="link" id="full" href="#" target="_blank">Open in SteerPy ↗</a><button id="run" type="button" disabled>▶ Run</button></div>
+      <div id="editor"></div>
+      <div id="numbers"></div>
+      <div id="mistake" role="alert" hidden></div>
+    </div>
+    <div class="nav"><button id="back" type="button">← Back</button><button id="next" type="button">Next →</button></div>
+  </section>
+  <section class="sim">
+    <iframe id="car" title="SteerPy: the car, the map and the plots"></iframe>
+    <div id="graphic" hidden></div>
+    <div id="poster"><p>The car is on its way. The first visit downloads about 5 MB. You can read on.</p></div>
+  </section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.20/lib/codemirror.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.20/mode/python/python.min.js"></script>
+<script type="module" src="bench.js"></script>
+</body>
+</html>

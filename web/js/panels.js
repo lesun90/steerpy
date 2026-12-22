@@ -3,6 +3,7 @@
 // Its axes fit what is drawn, at round numbers, and stay put while that changes a little. The pointer
 // shows the numbers under it.
 import { $, clamp, fitCanvas } from './dom.js';
+import { drawNote, pointers } from './pointers.js';
 
 const LEFT = 30, RIGHT = 8, TOP = 7;       // room around the lines, pixels, as in the plots
 const AXIS = 16;                           // for the numbers across, when the panel is tall enough
@@ -104,6 +105,7 @@ function draw(card, lines, axes) {
     stroke(ctx, line.points.map(([x, y]) => [toX(x), toY(y)]));
   }
   ctx.restore();
+  for (const note of pointers.notes) if (note.on === card.dataset.panel) drawNote(ctx, note, toX(note.at[0]), toY(note.at[1]), width, bottom);
   if (card.pointer) drawPointer(ctx, card.pointer, axes, { width, right, bottom, x0, x1, y0, y1 });
 }
 

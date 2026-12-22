@@ -17,11 +17,15 @@ import { initSettings, showBeams, showSettings } from './settings.js';
 import { initKeyboard } from './keyboard.js';
 import { loadLesson, requestedLesson, showLesson, showMissingLesson } from './lesson.js';
 import { Embed, isEmbedded } from './embed.js';
+import { takeOver } from './handover.js';
 import { hideLoading, showLoadError, showLoading, showProgress, showStopped, updateStatus } from './status.js';
 
 const player = new Player({
   change: showPlayer,
-  error: error => actions.reportError(error),
+  error: error => {
+    actions.reportError(error);
+    embed?.failed(error);
+  },
   stopped: pythonStopped,
   progress: showProgress,
   world: () => view3d.worldChanged(),
@@ -34,6 +38,7 @@ const embed = isEmbedded() ? new Embed({ player, actions, track, topView }) : nu
 
 /** On a phone, driving and code take turns. */
 function showView(view) {
+  if (embed) return;             // the page around it has the code, if there is any
   $('app').dataset.view = view;
   choose($('switch'), button => button.dataset.view === view);
 }
@@ -118,6 +123,7 @@ async function openCode(sources, lessonId) {
   }, lesson || null, { saved: !embed });
   if (lesson) showLesson(lesson, suggestion => actions.try(suggestion));
   else if (lessonId) showMissingLesson(lessonId);
+  if (lesson && !embed) takeOver(lesson.id);
   editor.enableEditor();
   for (const id of ['importFile', 'exportFile', 'resetFile']) $(id).disabled = false;
   actions.codeChanged();

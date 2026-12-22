@@ -11,19 +11,33 @@
 //                keepRoad: true               the road as the reader left it in the path editor
 //                keys: true                   the reader drives, with the arrow keys
 //                fast: {speed: 4, until: 30}  fast forward, up to this time if there is one
+//                files: {'controller.py': '...'}   code that the reader typed on the page, in place of the first four.
+//                                             Only a page of the same site may send code
 //   pause
 //   show       parts: ['top', 'speed', 'steer', 'log', 'ST']: what to show beside the 3D view; a panel by its name.
-//              zoom: of the top view
+//              zoom: of the top view. main: the part that this step is about, bigger than the others (?look=bench)
+//              ghost: the run before drives along, see-through. span: seconds that the plots show, when not 20
+//   forget     the run before: the next one has nothing to be compared with
+//   sketch     on: 'speedPlot', seconds, top: the reader draws a guess into this plot, which shows up to this value.
+//              Without on, the guess goes away
 //   edit road  opens the path editor
+//   light      parts: ['target']: lights them up, see pointers.js
+//   note       notes: [...]: puts these on the plots and the map, see pointers.js
+//   hand over  files, back: the full SteerPy, opened next with ?lesson=, starts with this code and links back to this address
 // SteerPy sends {from: 'steerpy', event, ...}:
 //   ready
 //   time       run, time, speed, max (off the middle), hit, x, y: about ten times a second
-//   error      run, message
+//   sketch     points: [[time, value], ...], when the reader has drawn a guess
+//   error      run, message, and for a mistake in the code its file, line and problem
+//   code       files: the lesson's files as they are for this run, to show them on the page
 import { $ } from './dom.js';
 import * as editor from './editor.js';
 import { setConstant, toPython } from './constant.js';
 import { restore, workspace } from './workspace.js';
 import { LESSON_FILES, loadLesson } from './lesson.js';
+import { pointers } from './pointers.js';
+import { handOver } from './handover.js';
+import { Floating } from './floating.js';
 
 const TELL_EVERY_MS = 100;
 const WORLD = 'world_config.py';
@@ -38,14 +52,27 @@ export class Embed {
     this._told = 0;
     this._last = Promise.resolve();
     $('app').dataset.embed = '';
+    $('app').dataset.look = new URLSearchParams(location.search).get('look') ?? '';
     $('app').dataset.show = 'speed';
-    $('app').append(document.querySelector('.top-view'));       // out of the column of plots, to stand beside the 3D view
+    if ($('app').dataset.look === 'bench') this.floating = new Floating();
+    else $('app').append(document.querySelector('.top-view'));       // out of the column of plots, to stand beside the 3D view
     this._addLog();
     player.paused = true;        // the car waits for the page's first run
     window.addEventListener('message', event => this._receive(event));
   }
 
-  ready() { this._tell({ event: 'ready' }); }
+  ready() {
+    this._tellCode();
+    this._tell({ event: 'ready' });
+  }
+
+  _tellCode() { this._tell({ event: 'code', files: Object.fromEntries(LESSON_FILES.map(name => [name, editor.getCode(name)])) }); }
+
+  /** The reader's code has a mistake, now or while it drives. */
+  failed({ file, line, message: problem }) {
+    const place = [file, line && `line ${line}`].filter(Boolean).join(', ');
+    this._tell({ event: 'error', run: this.run ?? this._starting, message: place ? `${place}: ${problem}` : problem, file, line, problem });
+  }
 
   /** Call once per frame. */
   draw(now) {
@@ -57,15 +84,43 @@ export class Embed {
     this._tell({ event: 'time', run: this.run, time, speed, max, hit: contact !== null, x, y });
   }
 
-  _receive({ source, data }) {
+  _receive({ source, origin, data }) {
     if (source !== window.parent || data?.to !== 'steerpy' || !this.actions.ready) return;
     if (data.action === 'pause') this._queue(() => this.player.setPaused(true));
-    if (data.action === 'run') this._queue(() => this._start(data), data.run);
+    if (data.action === 'run') this._queue(() => this._start(data, isSameSite(origin)), data.run);
     if (data.action === 'edit road') this._queue(() => this.track.startEditing());
     if (data.action === 'show') {
       $('app').dataset.show = data.parts.join(' ');
       this.topView.zoom = data.zoom ?? 1;
+      this.player.ghost = Boolean(data.ghost);
+      this.floating?.setMain(data.main);
+      pointers.span = data.span ?? null;
     }
+    if (data.action === 'forget') this._queue(() => this.player.forgetBefore());
+    if (data.action === 'sketch') this._sketch(data);
+    if (data.action === 'light') {
+      pointers.lit = new Set(data.parts);
+      this.floating?.point(data.parts);
+    }
+    if (data.action === 'note') pointers.notes = data.notes;
+    if (data.action === 'hand over' && isSameSite(origin) && new URL(data.back).origin === origin) {
+      this._useFiles(data.files);
+      handOver(workspace.lesson.id, data.back);
+    }
+  }
+
+  _sketch({ on, seconds, top }) {
+    for (const id of ['speedPlot', 'steerPlot']) $(id).style.touchAction = id === on ? 'none' : '';     // a finger draws, too
+    if (!on) {
+      pointers.sketch = null;
+      return;
+    }
+    const sketch = { on, seconds, top, open: true, points: [] };
+    sketch.done = () => {
+      sketch.open = false;
+      this._tell({ event: 'sketch', points: sketch.points });
+    };
+    pointers.sketch = sketch;
   }
 
   /** One message after the other: a pause must not overtake the run before it. */
@@ -73,11 +128,24 @@ export class Embed {
     this._last = this._last.then(job).catch(error => this._tell({ event: 'error', run, message: error.message }));
   }
 
-  async _start({ run, lesson, set, edit, model, terrain, keepRoad, keys, fast }) {
+  async _start({ run, lesson, set, edit, model, terrain, keepRoad, keys, fast, files }, trusted) {
     this.run = null;             // times and lines of the run before do not belong to this one
     this.lastLog.textContent = '';
     this.track.bigView.close(Boolean(keepRoad));     // running is as good as Done
     await this.track.finished;
+    if (files && !trusted) throw new Error('Only a page of the same site may send code.');
+    if (files) this._useFiles(files);
+    else await this._prepare({ lesson, set, edit, model, terrain, keepRoad });
+    this._tellCode();
+    await this._drive({ run, keys, fast });
+  }
+
+  _useFiles(files) {
+    for (const name of LESSON_FILES) if (files[name] !== undefined) editor.setCode(name, files[name]);
+  }
+
+  /** The code of a run: the lesson's, with these changes. */
+  async _prepare({ lesson, set, edit, model, terrain, keepRoad }) {
     const road = editor.getCode(WORLD);
     const from = lesson ? await loadLesson(lesson) : { ...workspace.lesson, files: {} };
     if (!from) throw new Error(`There is no lesson named ${lesson}.`);
@@ -89,14 +157,15 @@ export class Embed {
     if (edit) applyEdit(from.edits?.[edit], edit);
     for (const [name, value] of Object.entries(set ?? {})) changeValue(name, value);
     if (terrain) editor.setCode(WORLD, await this.player.editWorld(editor.getCode(WORLD), { terrain }) ?? editor.getCode(WORLD));
+  }
 
+  async _drive({ run, keys, fast }) {
     this._setFast(null);
+    this._starting = run;
     const worked = await this.actions.run({ restart: true });
     if (fast) this._setFast(fast);     // not before: the clock still showed the run before this one
     this.run = run;
-    if (!worked) {
-      this._tell({ event: 'error', run, message: `${$('errorPlace').textContent}: ${$('errorMessage').textContent}` });
-    } else if (keys) {
+    if (worked && keys) {
       this.actions.setManual(true);
       $('stage').focus();
     }
@@ -124,12 +193,20 @@ export class Embed {
   _tell(message) { window.parent.postMessage({ from: 'steerpy', ...message }, '*'); }
 }
 
+/** The blog and SteerPy are neighbors: work.withduong.com and steerpy.withduong.com, or two ports of this computer. */
+function isSameSite(origin) {
+  const site = host => host.split('.').slice(-2).join('.');
+  return site(new URL(origin).hostname) === site(location.hostname);
+}
+
 /** Values only: a page that embeds SteerPy does not get to run code of its own. */
 function changeValue(name, value) {
   if (!/^[A-Za-z]\w*$/.test(name)) throw new Error(`Not a constant: ${name}`);
   for (const file of LESSON_FILES) {
     const changed = setConstant(editor.getCode(file), name, toPython(value));
-    if (changed) return editor.setCode(file, changed.text);
+    if (!changed) continue;
+    editor.setCode(file, changed.text);
+    return;
   }
   throw new Error(`No file of this lesson sets ${name}.`);
 }

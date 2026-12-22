@@ -8,7 +8,7 @@ services:
           echo "SteerPy app not found in this directory; skipping SteerPy live server.";
           exit 0;
         fi;
-        npx -y browser-sync start --server . --files "**/*" --host 0.0.0.0 --port 8000 --ui-port 8001 --no-open --no-notify
+        npx -y browser-sync start --server . --files "**/*" --host 0.0.0.0 --port 8000 --ui-port 8001 --no-open --no-notify --no-ghost-mode
       '
     ports:
       - "${STEERPY_PORT:-8000}:8000"

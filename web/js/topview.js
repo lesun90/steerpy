@@ -187,6 +187,12 @@ function drawMover(ctx, mover, n, { x, y, heading, speed, walked }, pixel, picke
       const { length: l, width: w } = mover;
       stroke(ctx, [[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]], '#f07a3a', 5 * pixel, true);
     }
+    if (mover.kind === 'pedestrian') {          // from above, a person is too small to notice
+      ctx.fillStyle = '#f07a3a59';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(0.9, 10 * pixel), 0, 7);
+      ctx.fill();
+    }
     drawMoverLook(ctx, mover, n, walked, speed, pixel);
   });
 }
@@ -203,6 +209,13 @@ function drawRoute(ctx, mover, n, pixel, picked) {
 
 const STEADY = [42 / 255, 43 / 255, 41 / 255];      // INK
 
+/** The radius of the planner's dots, in screen pixels: small in a dense row, bigger for a few points that stand far apart. */
+export function dotSize(points, pixel) {
+  const [first, last] = [points[0], points.at(-1)];
+  const gap = Math.hypot(last[0] - first[0], last[1] - first[1]) / Math.max(1, points.length - 1) / pixel;
+  return Math.max(2.3, Math.min(5.5, gap / 14));
+}
+
 /**
  * A line from drawLine(). One whose points have speeds is the planner's, and is drawn as dots: dark
  * where its speed stays the same, green where it speeds up, red where it slows down, as in the 3D view.
@@ -210,11 +223,11 @@ const STEADY = [42 / 255, 43 / 255, 41 / 255];      // INK
 function drawReaderLine(ctx, line, pixel) {
   const { points, width, color } = line;
   if (isPlanned(line)) {
+    const [, size] = lit('planner', '', dotSize(points, pixel) * pixel);
     let last = null;
     points.forEach(([x, y], i) => {
       if (last && Math.hypot(x - last[0], y - last[1]) < 7 * pixel) return;
       last = [x, y];
-      const [, size] = lit('planner', '', 2.3 * pixel);
       const [r, g, b] = mixSpeedColor(STEADY, speedChange(points, i)).map(part => Math.round(part * 255));
       ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.beginPath();

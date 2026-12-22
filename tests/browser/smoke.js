@@ -415,6 +415,32 @@ const flows = {
     assert.equal((await before()).seconds + (await before()).trail, 0);
   },
 
+  /** The path editor in a post on a phone: the map is big enough for a finger, and does not lose height to the buttons. */
+  async roadOnPhone(reader) {
+    const { page } = reader;
+    await reader.without3D();
+    await page.setViewport({ width: 390, height: 844 });
+    await page.goto(reader.url.replace('index.html', 'robots.txt'));
+    await page.evaluate(url => {
+      window.told = [];
+      window.addEventListener('message', event => window.told.push(event.data));
+      const frame = Object.assign(document.createElement('iframe'), { src: url + '?lesson=part-0&embed&look=bench' });
+      frame.style.cssText = 'position: fixed; inset: 0 0 auto; width: 100%; height: 354px; border: 0';
+      document.body.append(frame);
+      window.send = message => frame.contentWindow.postMessage({ to: 'steerpy', ...message }, '*');
+    }, reader.url);
+    await reader.until(() => window.told.some(({ event }) => event === 'ready'), 60000);
+    await page.evaluate(() => { window.send({ action: 'show', parts: ['top'], main: 'top' }); window.send({ action: 'edit road' }); });
+    const frame = page.frames().find(frame => frame.url().includes('embed'));
+    await frame.waitForFunction(() => window.steerpy.track.bigView.points, { timeout: 20000 });
+    const { map, turn } = await frame.evaluate(() => ({
+      map: document.getElementById('bigArea').getBoundingClientRect().height,
+      turn: document.getElementById('turnObstacle').getBoundingClientRect().right,
+    }));
+    assert(map > 200, `the map is ${map} px high`);
+    assert(turn < 390, 'Turn can be seen next to Add obstacle');
+  },
+
   /** A lesson in a frame of another page, which starts its runs. */
   async embed(reader) {
     const { page } = reader;
@@ -918,6 +944,13 @@ const flows = {
       return Math.round(Math.max(...Array.from({ length: count }, (_, i) => position.getY(i))));
     }));
     assert.deepEqual(strips, [2, 9]);
+
+    // on the map, a few points far apart are bigger than a dense row
+    const dots = await page.evaluate(async () => {
+      const { dotSize } = await import('./web/js/topview.js');
+      return [1, 12].map(gap => dotSize([[0, 0], [gap, 0], [2 * gap, 0]], 0.1));
+    });
+    assert(dots[0] === 2.3 && dots[1] > 5, `dots of ${dots} pixels`);
 
     // past the grid of heights too, the ground on the page is the ground that Python drives on
     await reader.write({ 'world_config.py': await reader.code('world_config.py') + '\ncar_init = [-100, 140, 135, 0, 0]\n' });

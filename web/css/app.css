@@ -478,10 +478,18 @@ dialog .button { margin-top: 6px; }
   #app[data-embed][data-look=bench].has-main { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "stage" "side"; }
   #app[data-look=bench].has-main #scene { position: relative; inset: auto; grid-area: stage; min-height: 0; }
   #app[data-look=bench].has-main .side { position: static; width: 100%; max-height: none; }
-  #app[data-look=bench].has-main .floats:not(.main) { display: none; }
+  #app[data-look=bench].has-main .side { gap: 0; }
+  #app[data-look=bench].has-main .floats:not(.main) { width: 100%; border-radius: 0; box-shadow: none; border-top: 1px solid var(--rule-soft); }      /* its title and its number */
+  #app[data-look=bench].has-main .embed-log { top: 48px; bottom: auto; left: 10px; }      /* the bottom belongs to the card */
   #app[data-look=bench].has-main .floats.main { position: static; width: 100%; border-radius: 0; box-shadow: none; border-top: 1px solid var(--rule-soft); }
   #app[data-look=bench] .floats.main.plot canvas { height: 118px; }
   #app[data-look=bench] .floats.main.top-view .canvas-area { height: 128px; }
+  /* the path editor: one row of buttons, which scrolls sideways, so that the map has the height */
+  #app[data-look=bench] .big-bar { flex-wrap: nowrap; align-items: center; overflow-x: auto; }
+  #app[data-look=bench] .big-bar > * { flex: none; order: 1; white-space: nowrap; }
+  #app[data-look=bench] .big-bar p { order: 0; }
+  #app[data-look=bench] .big-bar p:not(.warn) { display: none; }
+  #app[data-look=bench] .big-bar :is(#addPoint, #addObstacle, #turnObstacle) { order: 0; }
 }
 #app[data-look=bench] :is(.legend, #enlarge, .plot h2 .before, .plot h2 .unit) { display: none; }
 #app[data-look=bench] .embed-log { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); border: 0; border-radius: 6px; background: #f0ebddf2; }

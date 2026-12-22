@@ -470,6 +470,22 @@ const flows = {
     await reader.until(() => window.told.some(({ run }) => run === 5));
     assert.match((await car()).code, /total \+= WEIGHT_CRASH$/m);
 
+    // it pauses at the time asked for, and the last time told is the one on the screen; the map shows the whole road
+    await page.evaluate(() => {
+      window.send({ action: 'show', parts: ['top'], zoom: 'road' });
+      window.send({ action: 'run', run: 6, lesson: 'part-0', stop: 1.5 });
+    });
+    await reader.until(() => window.told.some(({ run, time }) => run === 6 && time >= 1.5), 20000);
+    const stopped = await car();
+    assert.equal(await frame.evaluate(() => window.steerpy.player.paused), true);
+    assert.equal(stopped.time, await page.evaluate(() => window.told.findLast(({ event, run }) => event === 'time' && run === 6).time));
+    assert(stopped.time < 1.7, `paused at ${stopped.time}`);
+    assert(await frame.evaluate(() => {
+      const { topView: { scale, canvas }, player: { world: { path } } } = window.steerpy;
+      const across = axis => Math.max(...path.map(point => point[axis])) - Math.min(...path.map(point => point[axis]));
+      return across(0) * scale < canvas.clientWidth && across(1) * scale < canvas.clientHeight;
+    }), 'the whole road fits');
+
     await page.evaluate(() => window.send({ action: 'run', run: 3, set: { KI_SPEED: '0; import os' } }));
     await reader.until(() => window.told.some(({ event, run }) => event === 'error' && run === 3));
     assert(!(await car()).code.includes('import os'), 'only values');

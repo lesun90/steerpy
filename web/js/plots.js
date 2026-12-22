@@ -83,7 +83,7 @@ function draw(id, { history: all, earlier, start, span }, column, low, high, das
   ctx.lineWidth = 1;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  for (const tick of [low, (low + high) / 2, high]) {
+  for (const tick of [low, low < 0 ? 0 : high / 2, high]) {
     line(ctx, [[LEFT, toY(tick)], [right, toY(tick)]]);
     ctx.fillText(Number(tick.toFixed(1)), LEFT - 5, toY(tick));
   }

@@ -160,5 +160,5 @@ async function start() {
   }
 }
 
-window.steerpy = { player, actions, editor, track, view3d };   // for tests and the browser console
+window.steerpy = { player, actions, editor, track, view3d, topView };   // for tests and the browser console
 start();

@@ -166,6 +166,9 @@ export class Player {
   /** { waypoints, obstacles } of a world file, or null. Obstacles are [x, y, length, width, heading]. */
   trackOf(source) { return this._ask('track', { source }); }
 
+  /** Paused, and the step that was on its way has arrived: the state stays as it is. */
+  get still() { return this.paused && !this._stepping; }
+
   setPaused(paused) {
     this.paused = paused;
     this.problem = null;

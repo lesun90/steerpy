@@ -11,11 +11,12 @@
 //                keepRoad: true               the road as the reader left it in the path editor
 //                keys: true                   the reader drives, with the arrow keys
 //                fast: {speed: 4, until: 30}  fast forward, up to this time if there is one
+//                stop: 20                    pause at this time, and tell it: the last 'time' of the run is what stands on the screen
 //                files: {'controller.py': '...'}   code that the reader typed on the page, in place of the first four.
 //                                             Only a page of the same site may send code
 //   pause
 //   show       parts: ['top', 'speed', 'steer', 'log', 'ST']: what to show beside the 3D view; a panel by its name.
-//              zoom: of the top view. main: the part that this step is about, bigger than the others (?look=bench)
+//              zoom: of the top view, or 'road' for the whole road. main: the part that this step is about, bigger than the others (?look=bench)
 //              ghost: the run before drives along, see-through. span: seconds that the plots show, when not 20
 //   forget     the run before: the next one has nothing to be compared with
 //   sketch     on: 'speedPlot', seconds, top: the reader draws a guess into this plot, which shows up to this value.
@@ -49,6 +50,7 @@ export class Embed {
     Object.assign(this, { player, actions, track, topView });
     this.run = null;             // the page's number for the run that the car is on
     this.fastUntil = null;       // simulated time at which the fast forward ends
+    this.stopAt = null;          // and at which the car pauses
     this._told = 0;
     this._last = Promise.resolve();
     $('app').dataset.embed = '';
@@ -78,7 +80,12 @@ export class Embed {
   draw(now) {
     const { player } = this;
     if (this.fastUntil !== null && player.state.time >= this.fastUntil) this._setFast(null);
-    if (this.run === null || player.paused || now - this._told < TELL_EVERY_MS) return;
+    if (this.run === null) return;
+    if (this.stopAt !== null && player.state.time >= this.stopAt) {
+      if (!player.paused) player.setPaused(true);
+      if (!player.still) return;
+      this.stopAt = null;
+    } else if (player.paused || now - this._told < TELL_EVERY_MS) return;
     this._told = now;
     const { time, speed, off_middle_max: max, last_contact: contact, x, y } = player.state;
     this._tell({ event: 'time', run: this.run, time, speed, max, hit: contact !== null, x, y });
@@ -91,7 +98,8 @@ export class Embed {
     if (data.action === 'edit road') this._queue(() => this.track.startEditing());
     if (data.action === 'show') {
       $('app').dataset.show = data.parts.join(' ');
-      this.topView.zoom = data.zoom ?? 1;
+      this.topView.wholeRoad = data.zoom === 'road';
+      this.topView.zoom = this.topView.wholeRoad ? 1 : data.zoom ?? 1;
       this.player.ghost = Boolean(data.ghost);
       this.floating?.setMain(data.main);
       pointers.span = data.span ?? null;
@@ -128,7 +136,7 @@ export class Embed {
     this._last = this._last.then(job).catch(error => this._tell({ event: 'error', run, message: error.message }));
   }
 
-  async _start({ run, lesson, set, edit, model, terrain, keepRoad, keys, fast, files }, trusted) {
+  async _start({ run, lesson, set, edit, model, terrain, keepRoad, keys, fast, stop, files }, trusted) {
     this.run = null;             // times and lines of the run before do not belong to this one
     this.lastLog.textContent = '';
     this.track.bigView.close(Boolean(keepRoad));     // running is as good as Done
@@ -137,7 +145,7 @@ export class Embed {
     if (files) this._useFiles(files);
     else await this._prepare({ lesson, set, edit, model, terrain, keepRoad });
     this._tellCode();
-    await this._drive({ run, keys, fast });
+    await this._drive({ run, keys, fast, stop });
   }
 
   _useFiles(files) {
@@ -159,10 +167,12 @@ export class Embed {
     if (terrain) editor.setCode(WORLD, await this.player.editWorld(editor.getCode(WORLD), { terrain }) ?? editor.getCode(WORLD));
   }
 
-  async _drive({ run, keys, fast }) {
+  async _drive({ run, keys, fast, stop }) {
     this._setFast(null);
+    this.stopAt = null;
     this._starting = run;
     const worked = await this.actions.run({ restart: true });
+    this.stopAt = stop ?? null;
     if (fast) this._setFast(fast);     // not before: the clock still showed the run before this one
     this.run = run;
     if (worked && keys) {

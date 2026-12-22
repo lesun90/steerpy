@@ -228,7 +228,7 @@ export class Scene3D {
    */
   _placePlannedStrip({ lines }) {
     const points = drivenPart((lines.find(isPlanned)?.points ?? []).slice(0, PLANNED_POINTS));
-    const key = points.length && `${points.length} ${points[0]} ${points.at(-1)}`;
+    const key = points.join(' ');
     if (this.plannedKey === key) return;          // the planner changes its line ten times a second
     this.plannedKey = key;
     let along = 0;

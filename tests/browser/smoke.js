@@ -910,6 +910,15 @@ const flows = {
     await page.click('[data-camera=side]');
     assert.equal((await view()).around, 90);
 
+    // the strip on the ground follows the planner's line, also when only a point in its middle has moved
+    const strips = await page.evaluate(() => [2, 9].map(y => {
+      const { scene } = window.steerpy.view3d;
+      scene._placePlannedStrip({ lines: [{ points: [[0, 0, 5], [20, y, 5], [40, 0, 5]] }] });
+      const { drawRange: { count }, attributes: { position } } = scene.planned.geometry;
+      return Math.round(Math.max(...Array.from({ length: count }, (_, i) => position.getY(i))));
+    }));
+    assert.deepEqual(strips, [2, 9]);
+
     // past the grid of heights too, the ground on the page is the ground that Python drives on
     await reader.write({ 'world_config.py': await reader.code('world_config.py') + '\ncar_init = [-100, 140, 135, 0, 0]\n' });
     await reader.click('#run');

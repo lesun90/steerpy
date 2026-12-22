@@ -74,13 +74,23 @@ class Lidar(unittest.TestCase):
         sim = part1()
         calls = []
         scan = sim.road.scan
-        sim.road.scan = lambda *args: calls.append(1) or scan(*args)
+        sim.road.scan = lambda *args: calls.append(args[-1]) or scan(*args)
         sim.run(10)
         self.assertEqual(calls, [])
         reads = "def controller(car, trajectory):\n    return [car.sensors.front > 0, car.sensors.left > 50]\n"
         sim.apply_code({"controller.py": reads})
         sim.run(10)
-        self.assertEqual(len(calls), 10)
+        self.assertEqual(calls, [[0], [18]] * 10, "one beam each, not all 72")
+        calls.clear()
+        sim.apply_code({"controller.py": reads.replace("return", "car.sensors.lidar\n    return")})
+        sim.run(10)
+        self.assertEqual(calls, [None] * 10, "all of them once, and front and left come from there")
+
+    def test_one_beam_is_the_same_as_in_the_full_scan(self):
+        road = part1().road
+        x, y = road.path[7]
+        full = road.scan(x + 1, y - 1, 33, 72, 22.0)
+        self.assertEqual([road.scan(x + 1, y - 1, 33, 72, 22.0, [i])[0] for i in range(72)], full)
 
 
 class Ground(unittest.TestCase):

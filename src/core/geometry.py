@@ -55,10 +55,10 @@ class Road:
                 best = (distance, fx, fy)
         return best
 
-    def scan(self, x, y, heading_deg, beams, max_range):
+    def scan(self, x, y, heading_deg, beams, max_range, only=None):
         """Distance along each beam to the road edge or an obstacle; -1 when clear.
 
-        Beam 0 points forward and the beams go counterclockwise.
+        Beam 0 points forward and the beams go counterclockwise. only: a list of beam numbers, when not all of them matter.
         """
         radius = self.width / 2.0
         reach = max_range + radius
@@ -71,7 +71,7 @@ class Road:
 
         boxes = self.rectangles + self.moving
         hits = []
-        for i in range(beams):
+        for i in range(beams) if only is None else only:
             angle = math.radians(heading_deg + 360.0 * i / beams)
             dx, dy = math.cos(angle), math.sin(angle)
             distance = self._road_exit(near, radius, dx, dy, max_range)
@@ -85,6 +85,14 @@ class Road:
         """How far a ray from the origin travels before it leaves every road segment."""
         spans = []
         for ax, ay, ux, uy, length in near:
+            # most pieces of the road are entirely on one side of the ray, or behind it
+            side_a = ax * dy - ay * dx
+            side_b = side_a + length * (ux * dy - uy * dx)
+            if (side_a > radius and side_b > radius) or (side_a < -radius and side_b < -radius):
+                continue
+            ahead_a = ax * dx + ay * dy
+            if ahead_a < -radius and ahead_a + length * (ux * dx + uy * dy) < -radius:
+                continue
             span = _capsule_span(ax, ay, ux, uy, length, radius, dx, dy)
             if span and span[1] > 0.0 and span[0] < max_range:
                 spans.append(span)

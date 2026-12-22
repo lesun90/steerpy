@@ -291,7 +291,8 @@ class Simulation:
         car.load_model(*self._model, self.model)
         car._on_log = self.on_log
         car._on_draw_line = self._draw_line
-        self.sensors = car.sensors = ScannedSensors(lambda: self._scan(self._sensor_pose))
+        self.sensors = car.sensors = ScannedSensors(
+            lambda only=None: self._scan(self._sensor_pose, only), lambda: self.lidar_beams)
 
         (x0, y0), (x1, y1) = config.waypoints[:2]
         start = config.start
@@ -380,8 +381,8 @@ class Simulation:
 
         springs.step(car, forward_accel, left_accel, DT)
 
-    def _scan(self, pose):
-        return self.road.scan(*pose, self.lidar_beams, self.lidar_range)
+    def _scan(self, pose, only=None):
+        return self.road.scan(*pose, self.lidar_beams, self.lidar_range, only)
 
     def _draw_line(self, line, width=0.12, color="rgba(125,249,255,.95)", panel=None, axes=None):
         """panel: the name of a plot of its own, for points that are not (x, y) on the ground, such as

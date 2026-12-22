@@ -127,14 +127,35 @@ class LessonTest(unittest.TestCase):
         drive(back, 3)
         self.assertAlmostEqual(back.car.speed, -2.0)
 
-    def test_part_0_stays_on_a_round_road(self):
-        world = (LESSONS / "part-0" / "world_config.py").read_text(encoding="utf-8")
-        for before, after in {"(40, 0)": "(28, 12)", "(70, 20)": "(40, 40)", "(70, 55)": "(34, 62)", "(40, 80)": "(20, 74)"}.items():
-            self.assertIn(before, world)
-            world = world.replace(before, after)
-        controller = (LESSONS / "part-0" / "controller.py").read_text(encoding="utf-8").replace("STEER = 0.0", "STEER = -0.1")
-        sim = lesson("part-0", **{"world_config.py": world, "controller.py": controller})
-        self.assertLess(drive(sim, 60), sim.road.width / 2)
+    def test_part_0_on_a_round_road(self):
+        edits = json.loads((LESSONS / "part-0" / "manifest.json").read_text(encoding="utf-8"))["edits"]
+
+        def circle(*names, model="kinematic", **values):
+            """The two fixed numbers of the circle, on the round road, with these edits too."""
+            files = {name: (LESSONS / "part-0" / name).read_text(encoding="utf-8") for name in ("controller.py", "world_config.py")}
+            for name in ("a round road", *names):
+                file, find = edits[name]["file"], edits[name]["find"]
+                self.assertEqual(files[file].count(find), 1, name)
+                files[file] = files[file].replace(find, edits[name]["replace"])
+            code = "\n".join(files.values())
+            for name, value in {"STEER": -0.1, **values}.items():
+                self.assertIn(f"{name} = ", code)
+                for file in files:
+                    files[file] = re.sub(rf"^{name} = [^#\n]*", f"{name} = {value}  ", files[file], flags=re.M)
+            sim = lesson("part-0", **files)
+            if model != "kinematic":
+                sim.restart(model=model)
+            return sim
+
+        self.assertLess(drive(circle(), 27), 1.5)
+        self.assertGreater(drive(circle(model="drift"), 5.6), 6, "the sliding car leaves it")
+        self.assertGreater(drive(circle("bumpy ground"), 10), 3.5)
+        crates = [(40, 40, 4.5, 2, 90)]
+        for brake_at, hits in ((4, True), (6, True), (7, False), (8, False)):
+            with self.subTest(BRAKE_AT=brake_at):
+                sim = circle("brake for what is ahead", obstacles=crates, BRAKE_AT=brake_at)
+                drive(sim, 9)
+                self.assertEqual(sim.last_contact is not None, hits)
 
     def test_part_2_goes_around_the_obstacle(self):
         sim = lesson("part-2")

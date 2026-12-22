@@ -5,18 +5,19 @@
 const RADIANS = Math.PI / 180;
 const SETTLE_S = 0.4;          // the clock is pulled toward where it should be this slowly
 const AVERAGE_S = 0.6;         // the pace and the size of a burst, averaged over about this long
-const JUMP_S = 0.3;            // further off than this, as after a restart or a long frame, it jumps
+const JUMP_S = 0.3;            // further off than this at the simulation's pace, as after a restart or a long frame, it jumps
 const MAX_AHEAD_S = 0.06;      // when a burst is late, the car goes on along its arc at most this long
 
 export class ShownPose {
   constructor() { this.reset(); }
 
-  reset() {
+  /** pace: simulated seconds per second, as far as known: in a fast forward, starting from 1 it would fall behind and jump. */
+  reset(pace = 1) {
     this.time = null;            // simulated seconds being shown
     this.latest = null;          // the simulated time of the last answer
     this.since = 0;              // seconds since it came
     this.burst = 0;              // simulated seconds per answer
-    this.pace = 1;               // simulated seconds per second
+    this.pace = pace;
   }
 
   /**
@@ -24,10 +25,10 @@ export class ShownPose {
    * seconds: since the last frame. Returns {x, y, heading_deg, behind}: behind is how many simulated
    * seconds the pose is before player.state.
    */
-  update({ state, poses, paused, started }, seconds) {
+  update({ state, poses, paused, started, timeScale }, seconds) {
     const latest = state.time;
-    if (this.time === null || paused || !started || !poses.length || Math.abs(latest - this.time) > JUMP_S + this.burst) {
-      this.reset();
+    if (this.time === null || paused || !started || !poses.length || Math.abs(latest - this.time) > JUMP_S * Math.max(1, timeScale) + this.burst) {
+      this.reset(timeScale);
       this.time = this.latest = latest;
       return { x: state.x, y: state.y, heading_deg: state.heading_deg, behind: 0 };
     }

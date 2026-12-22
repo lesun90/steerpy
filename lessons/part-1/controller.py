@@ -8,7 +8,8 @@ KI_SPEED = 0.02
 # the wheel
 KP_STEER = 0.5
 KD_STEER = 0.0
-# meters along the path to the target point
+# how far ahead to aim, in meters along the
+# planner path, from the car's foot on it
 LOOKAHEAD = 4.0
 
 DT = 1 / 100  # seconds per step
@@ -34,9 +35,9 @@ def speed_pid(car, target_speed):
     return p + i
 
 
-def steering_pid(car, target_x, target_y):
+def steering_pid(car, x, y):
     global last_lateral_error
-    error = lateral_error(car, target_x, target_y)
+    error = lateral_error(car, x, y)
     # how fast the error changes
     error_rate = (error - last_lateral_error) / DT
     last_lateral_error = error
@@ -47,26 +48,35 @@ def steering_pid(car, target_x, target_y):
     return -(p + d)
 
 
-def lateral_error(car, target_x, target_y):
-    # how far the target point is to the left
-    # of the car, in meters;
+def lateral_error(car, x, y):
+    # how far the point is to the left of the
+    # car, in meters;
     # below 0: to the right
-    dx = target_x - car.x
-    dy = target_y - car.y
+    dx = x - car.x
+    dy = y - car.y
     angle = math.radians(car.angle)
     return math.cos(angle) * dy - math.sin(angle) * dx
 
 
-def target_point(car, trajectory):
+def aim_point(car, trajectory):
+    # the look-ahead point: the point of the
+    # planner path LOOKAHEAD meters on from
+    # the car
+    if len(trajectory) < 2:
+        return trajectory[0][:3]
     pieces = pieces_of(trajectory)
-    # 1. the spot of the path nearest to the car
+    # 1. the car's foot on the path: the
+    # piece where the path comes nearest to
+    # the car
     nearest = nearest_piece(car, pieces)
-    # 2. from there, LOOKAHEAD meters further on
+    # 2. from the foot, walk LOOKAHEAD meters
+    # along the path (or to its end, if it
+    # ends sooner)
     return walk_along(car, pieces, nearest, LOOKAHEAD)
 
 
 # ======================================
-# TOOLS: the geometry behind target_point(). You
+# TOOLS: the geometry behind aim_point(). You
 # can use these without reading them.
 # ======================================
 
@@ -90,8 +100,6 @@ def between(a, b, f):
 def pieces_of(trajectory):
     # the path's pieces: (point, next point)
     # for each point but the last
-    if len(trajectory) == 1:
-        return [(trajectory[0], trajectory[0])]
     return list(zip(trajectory, trajectory[1:]))
 
 
@@ -127,11 +135,14 @@ def walk_along(car, pieces, nearest, length):
 
 def controller(car, trajectory):
     if not trajectory:
-        return [0, 0]  # no path: touch nothing
+        # no planner path: touch nothing
+        return [0.0, 0.0]
 
-    target_x, target_y, target_speed = target_point(car, trajectory)
-    # the orange line
-    drawLine([(car.x, car.y), (target_x, target_y)], 0.2, "orange")
-    pedal = speed_pid(car, target_speed)
-    steer = steering_pid(car, target_x, target_y)
-    return [pedal, steer]
+    # a point is (x, y, speed, ...):
+    # PID needs only the first three
+    x, y, target_speed = aim_point(car, trajectory)
+    # show which point we aim at
+    drawLine([(car.x, car.y), (x, y)], 0.2, "orange")
+
+    return [speed_pid(car, target_speed),
+            steering_pid(car, x, y)]

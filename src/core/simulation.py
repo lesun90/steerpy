@@ -20,7 +20,7 @@ from .suspension import GRAVITY, Suspension, front_wheel_angles
 from .terrain import Terrain
 from .world_model import WorldModel
 
-DT = 1.0 / 60.0
+DT = 1.0 / 100.0
 
 BEHAVIOR_FILES = ("planner.py", "controller.py", "simulate_one_step.py")
 MODEL_FILE = "car_models.py"
@@ -127,7 +127,7 @@ class Simulation:
     # ---- running
 
     def step(self):
-        """Advance exactly 1/60 s. Raises ReaderError and changes nothing if reader code fails."""
+        """Advance exactly 1/100 s. Raises ReaderError and changes nothing if reader code fails."""
         car, world = self.car, self.world_model
         before = dict(vars(car))
         lines, self.lines = self.lines, []

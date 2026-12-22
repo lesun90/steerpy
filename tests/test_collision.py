@@ -5,7 +5,7 @@ import unittest
 from core import collision
 from core.simulation import CAR_MODELS
 from core.geometry import rectangle
-from tests.helpers import NO_PLANNER, simulate
+from tests.helpers import HZ, NO_PLANNER, simulate
 
 ROAD = "waypoints = [(0, 0), (200, 0)]\nroad_width = 10\nloop = False\n"
 
@@ -30,7 +30,7 @@ class Collision(unittest.TestCase):
     def test_car_stops_at_an_obstacle(self):
         log = []
         sim = drive_into((20, 0, 4, 2, 0), log=log)
-        sim.run(300)
+        sim.run(5 * HZ)
         self.assertAlmostEqual(sim.car.x + sim.car.length / 2, 18.0, places=3)
         self.assertAlmostEqual(sim.car.speed, 0.0, places=6)
         self.assertAlmostEqual(sim.last_contact, sim.time)
@@ -39,9 +39,9 @@ class Collision(unittest.TestCase):
 
     def test_car_can_back_away(self):
         sim = drive_into((20, 0, 4, 2, 0))
-        sim.run(300)
+        sim.run(5 * HZ)
         sim.manual = (-1.0, 0.0)
-        sim.run(60)
+        sim.run(HZ)
         self.assertLess(sim.car.x + sim.car.length / 2, 17.0)
         self.assertGreater(sim.time - sim.last_contact, 0.9)
 
@@ -52,13 +52,13 @@ class Collision(unittest.TestCase):
             sim.step()
         self.assertGreater(sim.car.speed, 0.8 * before)
         x = sim.car.x
-        sim.run(60)
+        sim.run(HZ)
         self.assertLess(sim.car.angle, 5.0)
         self.assertGreater(sim.car.x, x + 5.0)
 
     def test_a_hit_off_center_swings_the_car(self):
         sim = drive_into((20, 1.5, 2, 2, 0))
-        sim.run(240)
+        sim.run(4 * HZ)
         self.assertGreater(sim.car.angle, 1.0, "the left corner is stopped, so the car swings left")
 
     def test_every_car_model_stays_outside_at_any_angle(self):
@@ -68,7 +68,7 @@ class Collision(unittest.TestCase):
                 angle, side = choose.uniform(0, 180), choose.uniform(-1.5, 1.5)
                 with self.subTest(model=model, angle=angle, side=side):
                     sim = drive_into((9, side, 2.5, 1.2, angle), model=model)
-                    for step in range(240):
+                    for step in range(4 * HZ):
                         sim.manual = (1.0, 0.0 if sim.last_contact is None else math.sin(step / 40))
                         sim.step()
                         self.assertLess(overlap(sim), 0.01)
@@ -77,8 +77,8 @@ class Collision(unittest.TestCase):
     def test_nothing_changes_without_contact(self):
         near = drive_into((20, 3.0, 4, 2, 0))        # 1 m to the side
         free = drive_into((150, 3.0, 4, 2, 0))
-        near.run(300)
-        free.run(300)
+        near.run(5 * HZ)
+        free.run(5 * HZ)
         self.assertIsNone(near.last_contact)
         self.assertEqual((near.car.x, near.car.y, near.car.speed), (free.car.x, free.car.y, free.car.speed))
 
@@ -95,7 +95,7 @@ class Collision(unittest.TestCase):
                 with self.subTest(model=model, circle=circle):
                     sim = drive_into((150, 0, 1, 1, 0), model=model)
                     sim.road.rectangles.append(circle)
-                    for step in range(240):
+                    for step in range(4 * HZ):
                         sim.manual = (1.0, 0.0 if sim.last_contact is None else math.sin(step / 40))
                         sim.step()
                         self.assertLess(overlap(sim), 0.01)
@@ -111,7 +111,7 @@ class Collision(unittest.TestCase):
     def test_the_body_does_not_flip(self):
         sim = drive_into((60, 0, 4, 2, 0))
         tilt = 0.0
-        for _ in range(900):
+        for _ in range(15 * HZ):
             sim.step()
             tilt = max(tilt, abs(math.degrees(sim.suspension.pitch)))
         self.assertGreater(tilt, 1.0, "a hit can be seen")

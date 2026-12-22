@@ -8,7 +8,7 @@ const PARTS = {                  // what pointers.js can light up, and the card 
   SL: 'SL', ST: 'ST', target: 'SPEED', speed: 'SPEED', steer: 'STEERING', middle: 'TOP VIEW', track: 'TOP VIEW', planner: 'TOP VIEW', error: 'TOP VIEW',
 };
 const NAMES = { top: 'TOP VIEW', speed: 'SPEED', steer: 'STEERING' };     // as embed.js says them; the others by their own name
-const PHONE_PX = 600;
+export const PHONE_PX = 600;
 const nameOf = card => card.querySelector('h2').firstChild.textContent.trim();
 
 export class Floating {

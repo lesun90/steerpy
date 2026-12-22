@@ -43,7 +43,7 @@ FRICTION = 0.16  # speed lost per s
 WHEELBASE = 2.8  # meters
 
 # seconds per control step (SteerPy's own
-# step is 1/60 s)
+# step is 1/100 s)
 PREDICT_DT = 0.1
 
 # the control sequence: a pedal and a wheel
@@ -245,10 +245,10 @@ def controller(car, trajectory):
     if not trajectory:
         return [0.0, 0.0]
 
-    # SteerPy asks 60 times per second, so
-    # one control step is 6 frames. The
+    # SteerPy asks 100 times per second, so
+    # one control step is 10 frames. The
     # controller searches on the first.
-    now = frame % (6 * UPDATE_EVERY)
+    now = frame % (10 * UPDATE_EVERY)
     if now == 0:
         tried_controls.clear()
         if SEARCH == "random_sampling":
@@ -264,7 +264,7 @@ def controller(car, trajectory):
         else:
             controls = gradient_descent(STRAIGHT_ON, car, trajectory)
     frame += 1
-    step = now // 6
+    step = now // 10
 
     if step == 0:
         for tried in tried_controls[:40]:

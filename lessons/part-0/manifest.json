@@ -8,6 +8,13 @@
     {"file": "controller.py", "name": "PEDAL", "value": "-0.5", "effect": "watch SPEED, and which way the car goes"}
   ],
   "edits": {
-    "missing bracket": {"file": "controller.py", "find": "[PEDAL, STEER]", "replace": "[PEDAL, STEER"}
+    "missing bracket": {"file": "controller.py", "find": "[PEDAL, STEER]", "replace": "[PEDAL, STEER"},
+    "the planner says so": {"file": "planner.py", "find": "    return trajectory", "replace": "    print(f\"planner: {POINTS} points, {TARGET_SPEED} m/s\")\n    return trajectory"},
+    "the controller says so": {"file": "controller.py", "find": "def controller(car, trajectory):\n    return [PEDAL, STEER]", "replace": "def controller(car, trajectory):\n    print(f\"controller: [{PEDAL}, {STEER}], speed {car.speed:.2f}\")\n    return [PEDAL, STEER]"},
+    "change the trajectory": {"file": "planner.py", "find": "    return trajectory", "replace": "    return [change(point) for point in trajectory]\n\n\n# change the trajectory here\nLEFT = 0   # meters to the left\nSPEED = 5  # meters per second\n\n\ndef change(point):\n    x, y, speed, theta, *rest = point\n    x -= LEFT * math.sin(theta)\n    y += LEFT * math.cos(theta)\n    return (x, y, SPEED, theta, *rest)"},
+    "follow the road": {"file": "controller.py", "find": "def controller(car, trajectory):\n    return [PEDAL, STEER]", "replace": "import math\n\n\ndef controller(car, trajectory):\n    x, y, speed = trajectory[5][:3]\n    way = math.atan2(y - car.y, x - car.x)\n    left = math.degrees(way) - car.angle\n    left = (left + 180) % 360 - 180\n    return [PEDAL, -left / 40]"},
+    "obey the plan": {"file": "controller.py", "find": "def controller(car, trajectory):\n    return [PEDAL, STEER]", "replace": "import math\n\n\ndef controller(car, trajectory):\n    x, y, speed = trajectory[5][:3]\n    way = math.atan2(y - car.y, x - car.x)\n    left = math.degrees(way) - car.angle\n    left = (left + 180) % 360 - 180\n    return [speed - car.speed, -left / 40]"},
+    "brake for what is ahead": {"file": "controller.py", "find": "def controller(car, trajectory):\n    return [PEDAL, STEER]", "replace": "def controller(car, trajectory):\n    front = car.sensors.front\n    if 0 < front < 8:\n        return [-car.speed, STEER]\n    return [PEDAL, STEER]"},
+    "a street": {"file": "world_config.py", "find": "obstacles = []", "replace": "obstacles = []\n\n# x, y, length, width, angle\ncrosswalks = [(14, -1, 12, 3, 90)]\nmoving_obstacles = [\n    {\"kind\": \"car\", \"route\": [\n        (55, 13), (40, 3.5), (20, 1.5),\n        (0, 3.2), (-22, 12)]},\n    {\"kind\": \"pedestrian\", \"route\": [\n        (14, -9.5), (14, 8)]},\n]"}
   }
 }

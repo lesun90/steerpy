@@ -11,7 +11,7 @@ from core.geometry import Road, rectangle
 from core.scenery import Scenery, _inside
 from core.suspension import front_wheel_angles
 from core.terrain import FADE_M, Terrain
-from tests.helpers import PART1, STRAIGHT_ROAD, part1, simulate, state
+from tests.helpers import HZ, PART1, STRAIGHT_ROAD, part1, simulate, state
 
 BUMPY = '\nterrain = "bumpy"\n'
 
@@ -122,14 +122,14 @@ class Ground(unittest.TestCase):
         bumpy = PART1["world_config.py"] + BUMPY
         first, second, smooth = part1(world_config=bumpy), part1(world_config=bumpy), part1()
         for sim in (first, second, smooth):
-            sim.run(600)
+            sim.run(10 * HZ)
         self.assertEqual(state(first), state(second))
         self.assertNotEqual(state(first), state(smooth))
 
     def test_part_1_finishes_a_lap_on_bumpy_ground(self):
         sim = part1(world_config=PART1["world_config.py"] + BUMPY)
         farthest = 0.0
-        for _ in range(85 * 60):
+        for _ in range(85 * HZ):
             sim.step()
             farthest = max(farthest, sim.off_middle)
         self.assertLess(farthest, sim.road.width / 2)
@@ -149,7 +149,7 @@ class Ground(unittest.TestCase):
     def test_parked_car_stays_put_on_bumpy_ground(self):
         sim = simulate({"world_config.py": PART1["world_config.py"] + BUMPY})
         start = state(sim)
-        sim.run(300)
+        sim.run(5 * HZ)
         self.assertEqual(state(sim), start)
 
 
@@ -174,7 +174,7 @@ class Desert(unittest.TestCase):
         start = f"car_init = [{x - (reach + 8) * c}, {y - (reach + 8) * s}, {heading}, 0, 0]\n"
         sim = part1(world_config=PART1["world_config.py"] + "\n" + start)
         sim.manual = (1.0, 0.0)
-        sim.run(240)
+        sim.run(4 * HZ)
         return sim
 
     def test_the_car_cannot_drive_through_them(self):
@@ -212,7 +212,7 @@ class Desert(unittest.TestCase):
 class Springs(unittest.TestCase):
     def movement(self, sim):
         heights = []
-        for _ in range(80 * 60):
+        for _ in range(80 * HZ):
             sim.step()
             springs = sim.suspension
             for (along, side), ground in zip(springs.corners(sim.car), springs.ground):
@@ -232,7 +232,7 @@ class Springs(unittest.TestCase):
         sim.run(20)
         self.assertGreater(sim.suspension.pitch, 0.005)   # nose up
         sim.manual = (1.0, -0.4)
-        sim.run(60)
+        sim.run(HZ)
         self.assertGreater(sim.suspension.roll, 0.005)    # left side up in a left turn
 
 

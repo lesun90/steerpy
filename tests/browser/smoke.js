@@ -382,7 +382,7 @@ const flows = {
       const { before } = window.steerpy.player;
       const label = document.querySelector('.plot .before');
       const { trailBefore } = window.steerpy.player;
-      return { seconds: (before?.length ?? 0) / 60, speed: before?.at(-1)[1], label: label.checkVisibility(), trail: trailBefore.length, key: document.getElementById('beforeKey').checkVisibility() };
+      return { seconds: (before?.length ?? 0) / 100, speed: before?.at(-1)[1], label: label.checkVisibility(), trail: trailBefore.length, key: document.getElementById('beforeKey').checkVisibility() };
     });
     const restarted = () => reader.until(() => window.steerpy.player.state.time < 0.5);
     await reader.without3D();
@@ -470,6 +470,15 @@ const flows = {
     await reader.until(() => window.told.some(({ run }) => run === 5));
     assert.match((await car()).code, /total \+= WEIGHT_CRASH$/m);
 
+    // the LiDAR's beams, only while a step asks for them
+    const beams = () => frame.evaluate(() => Boolean(window.steerpy.player.lidarOn && window.steerpy.player.state.lidar));
+    assert.equal(await beams(), false);
+    await page.evaluate(() => window.send({ action: 'show', parts: ['top'], lidar: true }));
+    await reader.until(() => window.frames[0].steerpy.player.state.lidar);
+    assert.equal(await beams(), true);
+    await page.evaluate(() => window.send({ action: 'show', parts: ['top'] }));
+    await reader.until(() => !window.frames[0].steerpy.player.lidarOn);
+
     // it pauses at the time asked for, and the last time told is the one on the screen; the map shows the whole road
     await page.evaluate(() => {
       window.send({ action: 'show', parts: ['top'], zoom: 'road' });
@@ -485,6 +494,21 @@ const flows = {
       const across = axis => Math.max(...path.map(point => point[axis])) - Math.min(...path.map(point => point[axis]));
       return across(0) * scale < canvas.clientWidth && across(1) * scale < canvas.clientHeight;
     }), 'the whole road fits');
+
+    // one step at a time, with two edits: the planner speaks on the 1st step and on the 11th, the controller on each
+    await page.evaluate(() => {
+      window.send({ action: 'show', parts: ['log'], lines: 20 });
+      window.send({ action: 'run', run: 7, lesson: 'part-0', edit: ['the planner says so', 'the controller says so'], hold: true });
+    });
+    await reader.until(() => window.frames[0].steerpy.player.still && window.frames[0].steerpy.player.state.time === 0);
+    const startedAt = (await car()).time;
+    for (let i = 1; i <= 11; i++) {
+      await page.evaluate(() => window.send({ action: 'step' }));
+      await reader.until(time => window.told.some(told => told.run === 7 && Math.abs(told.time - time) < 1e-6), 5000, startedAt + i / 100);
+    }
+    const said = await frame.evaluate(() => document.querySelector('.embed-log p').textContent.split('\n').map(line => line.split(':')[0]));
+    assert.equal(startedAt, 0);
+    assert.deepEqual(said, ['planner', ...Array(10).fill('controller'), 'planner', 'controller']);
 
     await page.evaluate(() => window.send({ action: 'run', run: 3, set: { KI_SPEED: '0; import os' } }));
     await reader.until(() => window.told.some(({ event, run }) => event === 'error' && run === 3));

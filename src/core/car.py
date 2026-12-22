@@ -65,7 +65,7 @@ class Car:
         self.control_mode = "auto"
         self.accel_cmd = 0.0
         self.steer_cmd = 0.0
-        self.dt = 1.0 / 60.0
+        self.dt = 1.0 / 100.0
         self.accel_force = 12.0
         self.friction = 0.16
         self._did_simulate_step = False

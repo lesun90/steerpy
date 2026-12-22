@@ -64,6 +64,7 @@ export class Scene3D {
     this.last = 0;                 // when the last frame was drawn, in milliseconds
     this.shown = new ShownPose();  // the car between the simulation's answers
     this.view = { ...VIEWS.chase, zoom: 1 };
+    this.stepBack = 1;             // times the usual distance: more, where cards stand over the picture
     this.level = 0;
     this._useQuality();
   }
@@ -161,10 +162,10 @@ export class Scene3D {
     this.height = state.body.height + (this.height - state.body.height) * keep;
 
     const around = (this.heading + view.around) * RADIANS, up = view.up * RADIANS;
-    const away = view.away * view.zoom * Math.max(1, 1.15 * Math.min(1.5, frame.height / frame.width));
+    const away = view.away * view.zoom * this.stepBack * Math.max(1, 1.15 * Math.min(1.5, frame.height / frame.width));
     // aim a little past the car, straight away from the camera: the car stays in the middle from left to
     // right and sits lower in the picture, with more of the road ahead above it
-    const ahead = LOOK_AHEAD_M * view.zoom;
+    const ahead = LOOK_AHEAD_M * view.zoom * this.stepBack;
     target.set(state.x - ahead * Math.cos(around), state.y - ahead * Math.sin(around), this.height + 1.25);
     eye.position.set(
       target.x + away * Math.cos(up) * Math.cos(around),

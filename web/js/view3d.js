@@ -2,11 +2,13 @@
 import { $, choose } from './dom.js';
 import { onDrag } from './gestures.js';
 import { log } from './console.js';
+import { PHONE_PX } from './floating.js';
 
 const CHOICE = 'steerpy.show3d';
 const SLOW_FRAME_MS = 21;          // about 48 frames per second
 const CHECK_FRAMES = 45;
 const CHECK_MS = 1500;             // on a slow computer 45 frames would take too long
+const BENCH_STEP_BACK = 1.5;       // so that the car, in the middle, has room between the cards
 
 const sum = numbers => numbers.reduce((total, number) => total + number, 0);
 
@@ -55,6 +57,7 @@ export class View3D {
       try {
         const { Scene3D } = await import('./scene3d.js');
         this.scene = new Scene3D($('scene'));
+        if ($('app').dataset.look === 'bench' && innerWidth >= PHONE_PX) this.scene.stepBack = BENCH_STEP_BACK;
       } catch (error) {
         log('err', 'No 3D view: ' + error.message);
         this._unavailable('3D is not available here. The top view still works.');

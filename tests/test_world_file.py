@@ -7,7 +7,7 @@ import unittest
 from core.config import LIMITS, read_world
 from core.reader_code import ReaderError, run_file
 from runtime import world_file
-from tests.helpers import PART1, simulate
+from tests.helpers import HZ, PART1, simulate
 
 LESSONS = pathlib.Path(__file__).resolve().parent.parent / "lessons"
 SQUARE = [(0, 0), (40, 0), (40, 40), (0, 40)]
@@ -39,7 +39,7 @@ class PathEdits(unittest.TestCase):
         self.assertLess(sim.off_middle, 0.01)
         (x0, y0), (x1, y1) = sim.road.path[:2]
         self.assertAlmostEqual(sim.car.angle, math.degrees(math.atan2(y1 - y0, x1 - x0)), delta=0.1)
-        sim.run(1200)
+        sim.run(20 * HZ)
         self.assertLess(sim.off_middle, 4.0)
 
     def test_other_ways_to_write_waypoints(self):

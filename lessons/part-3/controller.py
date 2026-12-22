@@ -47,7 +47,7 @@ FRICTION = 0.16  # speed lost per s
 WHEELBASE = 2.8  # meters
 
 # seconds per control step (SteerPy's own
-# step is 1/60 s)
+# step is 1/100 s)
 PREDICT_DT = 0.1
 
 # the control sequence: a pedal and a wheel
@@ -193,7 +193,7 @@ def draw_samples(car):
     # 40 of the samples, as thin blue lines:
     # the bigger a sample's weight, the
     # darker its line. 40 show the fan; all
-    # 200, drawn 60 times a second, would be
+    # 200, drawn 100 times a second, would be
     # more work than the weighted average
     for k in range(min(40, len(sampled_controls))):
         sample = sampled_controls[k]
@@ -234,11 +234,11 @@ def controller(car, trajectory):
     if not trajectory:
         return [0.0, 0.0]
 
-    # SteerPy asks 60 times per second, so
-    # one control step is 6 frames. The
+    # SteerPy asks 100 times per second, so
+    # one control step is 10 frames. The
     # controller updates its controls on the
     # first of them.
-    if frame % 6 == 0:
+    if frame % 10 == 0:
         sampled_controls.clear()
         weights.clear()
         # start from the last controls, minus
@@ -248,7 +248,7 @@ def controller(car, trajectory):
         # anyway
         warm_start_controls = controls[1:] + controls[-1:]
         controls = mppi(warm_start_controls, car, trajectory)
-        if frame % 60 == 0:
+        if frame % 100 == 0:
             print(f"effective samples: {effective_samples():.0f} of {SAMPLES}")
     frame += 1
 

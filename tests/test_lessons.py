@@ -8,7 +8,7 @@ import unittest
 from statistics import mean
 
 from core.simulation import CAR_MODELS
-from tests.helpers import simulate
+from tests.helpers import HZ, simulate
 
 LESSONS = pathlib.Path(__file__).resolve().parent.parent / "lessons"
 FILES = {"world_config.py", "planner.py", "controller.py"}
@@ -35,7 +35,7 @@ def suggestion(name, number):
 def drive(sim, seconds):
     """Run and return the farthest the car was from the path."""
     farthest = 0.0
-    for _ in range(round(seconds * 60)):
+    for _ in range(round(seconds * HZ)):
         sim.step()
         farthest = max(farthest, sim.off_middle)
     return farthest
@@ -60,6 +60,27 @@ class LessonTest(unittest.TestCase):
         self.assertAlmostEqual(sim.car.speed, 10.0, delta=0.1)
         self.assertGreater(drive(sim, 1), sim.road.width / 2)
 
+    def test_part_0_drives_with_its_edits(self):
+        edits = json.loads((LESSONS / "part-0" / "manifest.json").read_text(encoding="utf-8"))["edits"]
+
+        def edited(name, **values):
+            edit = edits[name]
+            code = (LESSONS / "part-0" / edit["file"]).read_text(encoding="utf-8").replace(edit["find"], edit["replace"])
+            for value, (before, after) in values.items():
+                code = code.replace(f"{value} = {before}", f"{value} = {after}")
+            return {edit["file"]: code}
+
+        follows = lesson("part-0", **edited("follow the road"))
+        self.assertLess(drive(follows, 60), 0.5)
+        self.assertAlmostEqual(follows.car.speed, 10.0, delta=0.1)
+        obeys = lesson("part-0", **edited("obey the plan"))
+        self.assertLess(drive(obeys, 60), 0.5)
+        self.assertAlmostEqual(obeys.car.speed, 5.0, delta=0.1)
+        right = lesson("part-0", **edited("obey the plan"), **edited("change the trajectory", LEFT=(0, -3), SPEED=(5, 8)))
+        self.assertLess(drive(right, 60), right.road.width / 2)
+        self.assertGreater(right.off_middle, 2.5)
+        self.assertAlmostEqual(right.car.speed, 8.0, delta=0.2)
+
     def test_part_1_laps_at_5_mps(self):
         sim = lesson("part-1")
         self.assertLess(drive(sim, 80), 1.1)
@@ -70,7 +91,7 @@ class LessonTest(unittest.TestCase):
         drive(low, 40)
         self.assertLess(low.car.speed, 4.9)
         top = 0.0
-        for _ in range(40 * 60):
+        for _ in range(40 * HZ):
             high.step()
             top = max(top, high.car.speed)
         self.assertGreater(top, 5.8)
@@ -124,7 +145,7 @@ class LessonTest(unittest.TestCase):
         turned = []
         for sim in (lesson("part-2"), guess):
             angles = []
-            for _ in range(600):
+            for _ in range(10 * HZ):
                 sim.step()
                 angles.append(sim.car.steer_angle)
             turned.append(sum(abs(b - a) for a, b in zip(angles, angles[1:])))
@@ -149,7 +170,7 @@ class LessonTest(unittest.TestCase):
         turned = []
         for sim in (lesson("part-3"), cold):
             angles = []
-            for _ in range(600):
+            for _ in range(10 * HZ):
                 sim.step()
                 angles.append(sim.car.steer_angle)
             turned.append(sum(abs(b - a) for a, b in zip(angles, angles[1:])))
@@ -181,16 +202,16 @@ class LessonTest(unittest.TestCase):
         gaps, speeds = follow(sim, 60)
         self.assertIsNone(sim.last_contact)
         self.assertGreater(min(gaps), 3, "keeps a gap, even behind the car ahead when it stops")
-        self.assertLess(min(speeds[600:]), 1, "slows down to a crawl when the car ahead stops")
+        self.assertLess(min(speeds[10 * HZ:]), 1, "slows down to a crawl when the car ahead stops")
 
     def test_part_4b_stops_for_the_pedestrians(self):
         for number, seconds in ((1, 40), (3, 30)):      # "Crosswalk", "Sudden crossing"
             sim = suggestion("part-4b", number)
             stopped = 0.0
-            for _ in range(seconds * 60):
+            for _ in range(seconds * HZ):
                 sim.step()
                 if abs(sim.car.speed) < 0.1:
-                    stopped += 1 / 60
+                    stopped += 1 / HZ
             with self.subTest(number):
                 self.assertIsNone(sim.last_contact)
                 self.assertGreater(stopped, 2, "stands still while someone is in the lane")
@@ -211,10 +232,10 @@ def follow(sim, seconds, moving=None):
     length) and the car's speed, at every step; with moving, only after 10 s and while the car
     ahead drives faster than that (m/s)."""
     gaps, speeds = [], []
-    for step in range(round(seconds * 60)):
+    for step in range(round(seconds * HZ)):
         sim.step()
         ahead = sim.movers[0]
-        if moving is not None and (step < 600 or ahead.speed <= moving):
+        if moving is not None and (step < 10 * HZ or ahead.speed <= moving):
             continue
         gaps.append(math.dist((sim.car.x, sim.car.y), (ahead.x, ahead.y)) - (sim.car.length + ahead.length) / 2)
         speeds.append(sim.car.speed)

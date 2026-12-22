@@ -20,7 +20,7 @@ KD_STEER = 0.0
 # planner path, from the car's foot on it
 LOOKAHEAD = 4.0
 
-DT = 1 / 60  # seconds per step
+DT = 1 / 100  # seconds per step
 
 # what the controller remembers
 # the pile of "too slow" (for I)

@@ -3,24 +3,26 @@
 import json
 import math
 import unittest
+from unittest.mock import patch
 
 from core.simulation import default_source
-from tests.helpers import FIXTURES, NO_PLANNER, PART1, STRAIGHT_ROAD, part1, simulate, state
+from tests.helpers import FIXTURES, HZ, NO_PLANNER, PART1, STRAIGHT_ROAD, part1, simulate, state
 
 GOLDEN = json.loads((FIXTURES / "golden_part1.json").read_text())
 
 
-def at_rates(planner_hz=10, controller_hz=60):
+def at_rates(planner_hz=10, controller_hz=100):
     """SteerPy's simulate_one_step.py, with the planner and the controller at these rates."""
     source = default_source("simulate_one_step.py")
     source = source.replace("PLANNER_RATE_HZ = 10", f"PLANNER_RATE_HZ = {planner_hz}")
-    return source.replace("CONTROLLER_RATE_HZ = 60", f"CONTROLLER_RATE_HZ = {controller_hz}")
+    return source.replace("CONTROLLER_RATE_HZ = 100", f"CONTROLLER_RATE_HZ = {controller_hz}")
 
 
 class MatchesTheOriginalSimulator(unittest.TestCase):
     """golden_part1.json was recorded with the code as it was before the refactor,
-    when the planner ran on every frame."""
+    when the planner ran on every frame, and a frame was 1/60 s."""
 
+    @patch("core.simulation.DT", 1 / 60)
     def test_every_car_model(self):
         for model, rows in GOLDEN.items():
             with self.subTest(model):
@@ -38,9 +40,9 @@ class Part1(unittest.TestCase):
         path = sim.road.path
         track = sum(math.dist(a, b) for a, b in zip(path, path[1:] + path[:1]))
         driven = farthest = 0.0
-        for _ in range(seconds * 60):
+        for _ in range(seconds * HZ):
             sim.step()
-            driven += sim.car.speed / 60
+            driven += sim.car.speed / HZ
             farthest = max(farthest, sim.off_middle)
         return driven / track, farthest
 
@@ -62,7 +64,7 @@ class Rates(unittest.TestCase):
     COUNTING_PLANNER = "def planner(car, world):\n    car.plans = getattr(car, 'plans', 0) + 1\n    return [(0, 0), (1, 0)]\n"
     COUNTING_CONTROLLER = "def controller(car, line):\n    car.controls = getattr(car, 'controls', 0) + 1\n    return [1.0, 0.3]\n"
 
-    def drive(self, planner_hz, controller_hz, frames=60):
+    def drive(self, planner_hz, controller_hz, frames=HZ):
         sim = simulate({
             "world_config.py": STRAIGHT_ROAD,
             "planner.py": self.COUNTING_PLANNER,
@@ -77,12 +79,12 @@ class Rates(unittest.TestCase):
         self.assertEqual((sim.car.plans, sim.car.controls), (10, 20))
 
     def test_the_car_keeps_the_last_commands_between_controller_runs(self):
-        self.assertEqual(state(self.drive(10, 20)), state(self.drive(10, 60)))
+        self.assertEqual(state(self.drive(10, 20)), state(self.drive(10, 100)))
 
     def test_what_the_planner_draws_stays_until_its_next_run(self):
         planner = "def planner(car, world):\n    drawLine([(0, 0), (1, 1)], color='red')\n    return []\n"
         sim = simulate({"world_config.py": STRAIGHT_ROAD, "planner.py": planner, "simulate_one_step.py": at_rates(10)})
-        for _ in range(6):
+        for _ in range(10):
             sim.step()
             self.assertEqual([line["color"] for line in sim.lines], ["red"])
 
@@ -91,7 +93,7 @@ class OffMiddle(unittest.TestCase):
     def test_the_max_is_the_farthest_of_this_run(self):
         sim = part1()
         offs = [sim.off_middle]
-        for _ in range(900):
+        for _ in range(15 * HZ):
             sim.step()
             offs.append(sim.off_middle)
         shown = sim.snapshot()
@@ -104,17 +106,17 @@ class OffMiddle(unittest.TestCase):
 class Restart(unittest.TestCase):
     def test_restart_matches_a_fresh_load(self):
         sim = part1()
-        sim.run(600)
+        sim.run(10 * HZ)
         sim.restart()
         fresh = part1()
         self.assertEqual(state(sim), state(fresh))
-        sim.run(600)
-        fresh.run(600)
+        sim.run(10 * HZ)
+        fresh.run(10 * HZ)
         self.assertEqual(state(sim), state(fresh))
 
     def test_restart_clears_reader_state(self):
         sim = part1()
-        sim.run(600)
+        sim.run(10 * HZ)
         self.assertNotEqual(sim._behavior["files"]["controller.py"]["speed_integral"], 0.0)
         sim.restart()
         self.assertEqual(sim._behavior["files"]["controller.py"]["speed_integral"], 0.0)
@@ -122,10 +124,10 @@ class Restart(unittest.TestCase):
     def test_random_numbers_repeat(self):
         noisy = "import random\ndef controller(car, trajectory):\n    return [random.random(), random.uniform(-1, 1)]\n"
         sim = part1(controller=noisy)
-        sim.run(120)
+        sim.run(2 * HZ)
         first = state(sim)
         sim.restart()
-        sim.run(120)
+        sim.run(2 * HZ)
         self.assertEqual(state(sim), first)
 
     def test_restart_keeps_changed_limits(self):
@@ -138,16 +140,16 @@ class Restart(unittest.TestCase):
 class ApplyingCode(unittest.TestCase):
     def test_new_controller_keeps_the_car_in_place(self):
         sim = part1()
-        sim.run(300)
+        sim.run(5 * HZ)
         before = state(sim)
         sim.apply_code({"controller.py": "def controller(car, trajectory):\n    return [-1, 0]\n"})
         self.assertEqual(state(sim), before)
-        sim.run(60)
+        sim.run(HZ)
         self.assertLess(sim.car.speed, before[3])
 
     def test_world_moves_the_car_to_the_start(self):
         sim = part1()
-        sim.run(300)
+        sim.run(5 * HZ)
         sim.apply_world(STRAIGHT_ROAD)
         self.assertEqual((sim.car.x, sim.car.y, sim.car.angle, sim.car.speed), (0, 0, 0, 0))
         self.assertEqual(sim.frame, 0)
@@ -170,13 +172,13 @@ class ApplyingCode(unittest.TestCase):
     def test_manual_driving_overrides_the_controller(self):
         sim = part1()
         sim.manual = (1.0, 0.0)
-        sim.run(60)
+        sim.run(HZ)
         self.assertGreater(sim.car.speed, 8.0)
         self.assertTrue(sim.lines, "the planner's line should still show")
 
     def test_commands_are_limited(self):
         sim = part1(controller="def controller(car, trajectory):\n    return [9, 9]\n")
-        sim.run(60)
+        sim.run(HZ)
         self.assertEqual(sim.car.steer_angle, 40.0)
 
 
@@ -185,7 +187,7 @@ class WhatReadersSee(unittest.TestCase):
 
     def test_loop_path_starts_at_the_car(self):
         sim = part1()
-        sim.run(1200)
+        sim.run(20 * HZ)
         x, y = sim.car.x, sim.car.y
         sim.step()
         px, py = sim.world_model.road_data["path"][0]
@@ -194,13 +196,13 @@ class WhatReadersSee(unittest.TestCase):
     def test_time_step_is_fixed(self):
         sim = part1()
         sim.run(3)
-        self.assertEqual(sim.world_model.dt, 1 / 60)
+        self.assertEqual(sim.world_model.dt, 1 / 100)
         self.assertEqual(sim.world_model.frame_id, 3)
 
     def test_three_argument_entry_point(self):
         source = "def simulate_one_step(car, sensors, world_model):\n    car.accel_cmd = 1.0 if sensors.front > 1 else 0.5\n"
         sim = simulate({"world_config.py": STRAIGHT_ROAD, "simulate_one_step.py": source})
-        sim.run(60)
+        sim.run(HZ)
         self.assertGreater(sim.car.speed, 5)
 
     def test_draw_line_formats(self):

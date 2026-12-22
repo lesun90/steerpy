@@ -33,8 +33,8 @@ function describe({ problem, paused, manual, speed, stepMs, state, timeScale, st
   if (paused) return ['', 'iconPause', 'Paused', time];
   if (state?.last_contact != null && state.time - state.last_contact < HIT_S) return ['warn', 'iconWarning', 'Hit an obstacle', time];
   if (timeScale > MENU_SPEED) return ['', 'iconPlay', 'Fast forward', time];
-  // Python has 1/60 s for a step; below that, something else keeps the computer busy
-  const why = stepMs * timeScale > 12 ? `your code takes ${stepMs.toFixed(0)} ms per step` : 'this computer is busy';
+  // Python has 1/100 s for a step; below that, something else keeps the computer busy
+  const why = stepMs * timeScale > 7 ? `your code takes ${stepMs.toFixed(0)} ms per step` : 'this computer is busy';
   if (speed < SLOW) return ['warn', 'iconWarning', `Running at ${(speed * timeScale).toFixed(1)}× speed`, why];
   return ['', 'iconPlay', manual ? 'You drive: arrow keys' : 'Running', time];
 }

@@ -3,7 +3,7 @@
 import unittest
 
 from core.reader_code import ReaderError
-from tests.helpers import PART1, STRAIGHT_ROAD, part1, simulate, state
+from tests.helpers import HZ, PART1, STRAIGHT_ROAD, part1, simulate, state
 
 
 class Errors(unittest.TestCase):
@@ -58,11 +58,11 @@ class Errors(unittest.TestCase):
 
     def test_bad_code_keeps_the_old_code_running(self):
         sim = part1()
-        sim.run(60)
+        sim.run(HZ)
         self.failure(sim.apply_code, {"controller.py": "def controller(:\n"})
         self.failure(sim.restart, {"world_config.py": "waypoints = 3\n"})
-        self.assertEqual(sim.frame, 60)
-        sim.run(60)
+        self.assertEqual(sim.frame, HZ)
+        sim.run(HZ)
 
     def test_model_error(self):
         source = "def step(state, dt):\n    state.x = 1 / 0\n"
@@ -78,7 +78,7 @@ class SeparateFiles(unittest.TestCase):
             world_config=PART1["world_config.py"] + "KP_SPEED = -1\n",
             planner=PART1["planner.py"] + "KP_SPEED = -1\n",
         )
-        sim.run(300)
+        sim.run(5 * HZ)
         self.assertGreater(sim.car.speed, 4.0)
 
     def test_using_a_name_from_another_file_explains_itself(self):

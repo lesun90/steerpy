@@ -1,7 +1,7 @@
 # SteerPy author, 2026.
 
 # simulate_one_step.py
-# simulate_one_step(car, world_model) — called every frame (60 times a second)
+# simulate_one_step(car, world_model) — called every frame (100 times a second)
 # Requires planner(...) from planner.py and controller(...) from controller.py
 #
 # The planner and the controller run side by side, each at its own rate,
@@ -42,9 +42,9 @@
 #   car.log(msg), print(msg), drawLine(line, width, color)
 #   drawLine(line, width, color, panel="SL", axes=("s", "l")): in a plot of its own
 
-# how many times a second each one runs; at most 60, one run per frame
+# how many times a second each one runs; at most 100, one run per frame
 PLANNER_RATE_HZ = 10
-CONTROLLER_RATE_HZ = 60
+CONTROLLER_RATE_HZ = 100
 
 # what each one gave last time, and what it drew
 trajectory = []
@@ -71,7 +71,7 @@ def simulate_one_step(car, world_model):
     car.steer_cmd = steer_cmd
     car.simulate_one_step()
 
-    if frame % 120 == 0 and trajectory:
+    if frame % 200 == 0 and trajectory:
         car.log(f"planner pts={len(trajectory)} accel_cmd={accel_cmd:.2f} steer_cmd={steer_cmd:.2f}")
 
 

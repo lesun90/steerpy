@@ -2,7 +2,9 @@
 
 import pathlib
 
-from core.simulation import Simulation
+from core.simulation import DT, Simulation
+
+HZ = round(1 / DT)          # steps per simulated second
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 

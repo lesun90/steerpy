@@ -3,11 +3,11 @@ import { SimClient, Stopped } from './sim-client.js';
 import { MODEL_FILE } from './reader-files.js';
 import { log } from './console.js';
 
-export const DT = 1 / 60;
-const MAX_STEPS = 10;          // per request
+export const DT = 1 / 100;
+const MAX_STEPS = 16;          // per request
 const MAX_BEHIND_S = 0.1;      // when Python cannot keep up, run slower instead of catching up
 const MAX_FRAME_S = 0.25;
-const TRAIL_EVERY = 6;         // steps
+const TRAIL_EVERY = 10;        // steps
 const TRAIL_POINTS = 700;
 const POSES_S = 2;             // of the car's pose at every step, for drawing it between answers
 const SETTINGS = { accel_force: 12, friction: 0.16, lidar_beams: 72, lidar_range: 22 };
@@ -167,7 +167,7 @@ export class Player {
   trackOf(source) { return this._ask('track', { source }); }
 
   /** Paused, and the step that was on its way has arrived: the state stays as it is. */
-  get still() { return this.paused && !this._stepping; }
+  get still() { return this.paused && !this._stepping && !this._singleSteps; }
 
   setPaused(paused) {
     this.paused = paused;
@@ -214,7 +214,7 @@ export class Player {
     this._due += elapsed * this.timeScale;
     this._measure(elapsed * this.timeScale);
 
-    // rounding, not flooring: a 60 Hz screen then gets exactly one step per frame
+    // rounding, not flooring: a 60 Hz screen then gets one or two steps per frame, never none
     const steps = Math.min(MAX_STEPS, Math.round(this._due / DT));
     if (steps > 0 && !this._stepping) this._step(steps);
   }

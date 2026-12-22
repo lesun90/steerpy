@@ -5,19 +5,22 @@
 //                run: 3                       the page's number for this run, which comes back with its events
 //                lesson: 'part-1'             another lesson's code
 //                set: {KI_SPEED: 0}           its constants: numbers, true, false, plain words, or lists of these
-//                edit: 'missing bracket'      one of the edits in the lesson's manifest.json
+//                edit: 'missing bracket'      one of the edits in the lesson's manifest.json, or a list of them
 //                model: 'drift'               the car model
 //                terrain: 'bumpy'
 //                keepRoad: true               the road as the reader left it in the path editor
 //                keys: true                   the reader drives, with the arrow keys
 //                fast: {speed: 4, until: 30}  fast forward, up to this time if there is one
 //                stop: 20                    pause at this time, and tell it: the last 'time' of the run is what stands on the screen
+//                hold: true                   the car waits at the start, at 0 s
 //                files: {'controller.py': '...'}   code that the reader typed on the page, in place of the first four.
 //                                             Only a page of the same site may send code
 //   pause
+//   step       one step of the simulation, 1/100 s, and then pause. A 'time' tells when it is done
 //   show       parts: ['top', 'speed', 'steer', 'log', 'ST']: what to show beside the 3D view; a panel by its name.
 //              zoom: of the top view, or 'road' for the whole road. main: the part that this step is about, bigger than the others (?look=bench)
-//              ghost: the run before drives along, see-through. span: seconds that the plots show, when not 20
+//              lidar: its beams in the top view. ghost: the run before drives along, see-through. span: seconds that the plots show, when not 20
+//              lines: of the log, when not only the latest
 //   forget     the run before: the next one has nothing to be compared with
 //   sketch     on: 'speedPlot', seconds, top: the reader draws a guess into this plot, which shows up to this value.
 //              Without on, the guess goes away
@@ -51,6 +54,8 @@ export class Embed {
     this.run = null;             // the page's number for the run that the car is on
     this.fastUntil = null;       // simulated time at which the fast forward ends
     this.stopAt = null;          // and at which the car pauses
+    this.oneStep = false;        // the page asked for a single step, and it is not told yet
+    this.logLines = 1;
     this._told = 0;
     this._last = Promise.resolve();
     $('app').dataset.embed = '';
@@ -85,6 +90,9 @@ export class Embed {
       if (!player.paused) player.setPaused(true);
       if (!player.still) return;
       this.stopAt = null;
+    } else if (this.oneStep) {
+      if (!player.still) return;
+      this.oneStep = false;
     } else if (player.paused || now - this._told < TELL_EVERY_MS) return;
     this._told = now;
     const { time, speed, off_middle_max: max, last_contact: contact, x, y } = player.state;
@@ -94,6 +102,12 @@ export class Embed {
   _receive({ source, origin, data }) {
     if (source !== window.parent || data?.to !== 'steerpy' || !this.actions.ready) return;
     if (data.action === 'pause') this._queue(() => this.player.setPaused(true));
+    if (data.action === 'step') {
+      this._queue(() => {
+        this.player.stepOnce();
+        this.oneStep = true;
+      });
+    }
     if (data.action === 'run') this._queue(() => this._start(data, isSameSite(origin)), data.run);
     if (data.action === 'edit road') this._queue(() => this.track.startEditing());
     if (data.action === 'show') {
@@ -101,8 +115,10 @@ export class Embed {
       this.topView.wholeRoad = data.zoom === 'road';
       this.topView.zoom = this.topView.wholeRoad ? 1 : data.zoom ?? 1;
       this.player.ghost = Boolean(data.ghost);
+      this.player.setLidar(Boolean(data.lidar));
       this.floating?.setMain(data.main);
       pointers.span = data.span ?? null;
+      this.logLines = data.lines ?? 1;
     }
     if (data.action === 'forget') this._queue(() => this.player.forgetBefore());
     if (data.action === 'sketch') this._sketch(data);
@@ -136,16 +152,17 @@ export class Embed {
     this._last = this._last.then(job).catch(error => this._tell({ event: 'error', run, message: error.message }));
   }
 
-  async _start({ run, lesson, set, edit, model, terrain, keepRoad, keys, fast, stop, files }, trusted) {
+  async _start({ run, lesson, set, edit, model, terrain, keepRoad, keys, fast, stop, hold, files }, trusted) {
     this.run = null;             // times and lines of the run before do not belong to this one
-    this.lastLog.textContent = '';
+    $('log').replaceChildren();
+    this.oneStep = false;
     this.track.bigView.close(Boolean(keepRoad));     // running is as good as Done
     await this.track.finished;
     if (files && !trusted) throw new Error('Only a page of the same site may send code.');
     if (files) this._useFiles(files);
     else await this._prepare({ lesson, set, edit, model, terrain, keepRoad });
     this._tellCode();
-    await this._drive({ run, keys, fast, stop });
+    await this._drive({ run, keys, fast, stop, hold });
   }
 
   _useFiles(files) {
@@ -162,16 +179,20 @@ export class Embed {
       files: { ...workspace.original.files, ...from.files, ...(keepRoad && { [WORLD]: road }) },
       model: model ?? from.model ?? workspace.original.model,
     });
-    if (edit) applyEdit(from.edits?.[edit], edit);
+    for (const name of [edit ?? []].flat()) applyEdit(from.edits?.[name], name);
     for (const [name, value] of Object.entries(set ?? {})) changeValue(name, value);
     if (terrain) editor.setCode(WORLD, await this.player.editWorld(editor.getCode(WORLD), { terrain }) ?? editor.getCode(WORLD));
   }
 
-  async _drive({ run, keys, fast, stop }) {
+  async _drive({ run, keys, fast, stop, hold }) {
     this._setFast(null);
     this.stopAt = null;
     this._starting = run;
-    const worked = await this.actions.run({ restart: true });
+    if (hold) {                  // before the run: a pause after it could be some steps late
+      if (this.player.manual) this.actions.setManual(false);
+      this.player.setPaused(true);
+    }
+    const worked = await this.actions.run({ restart: true, takeOver: !hold });
     this.stopAt = stop ?? null;
     if (fast) this._setFast(fast);     // not before: the clock still showed the run before this one
     this.run = run;
@@ -186,7 +207,7 @@ export class Embed {
     this.player.setTimeScale(fast?.speed ?? 1);
   }
 
-  /** The latest line that the lesson's code or a crash wrote to the log. */
+  /** The latest line, or lines, that the lesson's code or a crash wrote to the log. */
   _addLog() {
     const card = document.createElement('section');
     card.className = 'card embed-log';
@@ -194,8 +215,8 @@ export class Embed {
     $('app').append(card);
     this.lastLog = card.lastElementChild;
     new MutationObserver(() => {
-      const line = $('log').lastElementChild?.textContent ?? '';
-      if (!line.startsWith('planner pts=')) this.lastLog.textContent = line;
+      const lines = [...$('log').children].map(line => line.textContent).filter(line => !line.startsWith('planner pts='));
+      this.lastLog.textContent = lines.slice(-this.logLines).join('\n');
     }).observe($('log'), { childList: true });
   }
 

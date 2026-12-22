@@ -91,7 +91,7 @@ The desktop viewer `tools/steerpy_py_ui.py` runs the same files from disk and re
 - `planner.py`: path/trajectory generation.
 - `controller.py`: steering/acceleration command from trajectory.
 - `world_config.py`: road, obstacles, crosswalks, side roads, terrain, and optional car initial state.
-- `simulate_one_step.py`: main per-step entry point (`simulate_one_step(car, world_model)`). It runs the planner `PLANNER_RATE_HZ` times a second (10) and the controller `CONTROLLER_RATE_HZ` times a second (60); between runs, the controller follows the last plan and the car keeps the last commands.
+- `simulate_one_step.py`: main per-step entry point (`simulate_one_step(car, world_model)`). It runs the planner `PLANNER_RATE_HZ` times a second (10) and the controller `CONTROLLER_RATE_HZ` times a second (100); between runs, the controller follows the last plan and the car keeps the last commands.
 - `car_config.py`: shared vehicle limits and dimensions.
 - The physics model (`src/car_models/*.py`): vehicle dynamics (`step(state, dt)`). Choose one of five in `Settings`.
 
@@ -121,7 +121,7 @@ To add one, also put `steerpy_lesson: <id>` in the post's front matter, which sh
 
 ## Controls
 
-- `Pause`, and `Step` to advance exactly 1/60 s
+- `Pause`, and `Step` to advance exactly 1/100 s
 - `Restart run`: the car goes back to the start and your code stays
 - `Chase` / `Side`: where the camera is. Drag to look around.
 - `Track`: smooth or bumpy terrain (a few bumps and rocks), a `Scenario` (the lesson's own scenes, or a ready-made path), or `Edit path` to drag the points yourself. The same editor places obstacles: `Add obstacle` puts one in the middle of the view, drag it where you want it, drag the small square at its corner to change its size, `Turn` (or `R`, `Shift+R`) turns it 15°, and `Remove` or `Delete` takes it away. `Add crosswalk` paints one across the road where the road is nearest the middle of the view, as wide as the road; it moves, resizes and turns like an obstacle. `Add car` and `Add pedestrian` put a moving obstacle in the middle of the view, with a route of two points: drag the points, `Add point` adds one after the chosen point, and `Speed here` sets the speed at the chosen point. `Default + obstacles` is the sandbox track with ten obstacles on it. These write to `world_config.py`, so your code and the track always agree.
@@ -241,7 +241,7 @@ A world file may also name its scenes: `SCENARIOS`, a dict from a name to the sc
 - `Stopped: too slow`:
   - One call took longer than 2 seconds, usually a loop that never ends. SteerPy stopped it and restarted Python. Fix the code and press `Run`.
 - `Running at 0.5× speed`:
-  - The label also says why. Either your code needs more than 1/60 s per step, or the computer is busy. The results are the same, the run only takes longer.
+  - The label also says why. Either your code needs more than 1/100 s per step, or the computer is busy. The results are the same, the run only takes longer.
 - `import numpy` or `import cvxpy` takes a few seconds the first time:
   - Packages are downloaded when your code first imports them.
 - Car not moving:

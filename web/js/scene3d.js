@@ -106,7 +106,7 @@ export class Scene3D {
     }
     this.ground = new Ground(data);
     this.world = world;
-    this.landscape = makeLandscape(world, this.ground, data.features, {
+    this.landscape = makeLandscape(world, this.ground, data, {
       textureSize: this.maxTexture,
       anisotropy: Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
     });

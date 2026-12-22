@@ -19,6 +19,7 @@ PATCH_STEPS = 4      # and this many times finer at bumps and rocks
 DUNE_START_M = 3.0   # beyond the road edge, so the road itself stays level
 DUNE_FULL_M = 30.0
 MARGIN_M = 40.0
+FADE_M = 170.0       # past the grid, the heights at its edge sink to level ground over this distance
 FIELD_CELL_M = 1.5    # distances to the path are stored this far apart
 MAX_CELLS = 220
 
@@ -47,6 +48,7 @@ class Terrain:
         self.flat_half_width = road.width / 2.0 + DUNE_START_M
         self._features = {}
         self._field = None
+        self._area = None
 
     @property
     def bumpy(self):
@@ -54,8 +56,24 @@ class Terrain:
 
     def height(self, x, y, on_road=False):
         """Ground height in meters. Pass on_road=True when the point is known to be near the road."""
+        if not on_road:
+            x0, y0, width, length = self.area()
+            outside = max(x0 - x, x - x0 - width, y0 - y, y - y0 - length)
+            if outside > 0.0:
+                if outside >= FADE_M:
+                    return 0.0
+                # the page draws no more than the grid's edge here, so there is nothing else to drive on
+                x, y = max(x0, min(x0 + width, x)), max(y0, min(y0 + length, y))
+                return self.height(x, y) * (1.0 - outside / FADE_M)
         z = 0.0 if on_road else self._dunes(x, y, self._distance_to_path(x, y))
         return z + self._bumps(x, y) if self.bumpy else z
+
+    def area(self):
+        """The ground that grid() covers, as (x0, y0, size along x, size along y)."""
+        if self._area is None:
+            x0, y0, columns, rows = self._grid_size(GRID_M)
+            self._area = x0, y0, (columns - 1) * GRID_M, (rows - 1) * GRID_M
+        return self._area
 
     def features(self):
         """All bumps and rocks, as (x, y, height, radius, is_rock)."""
@@ -101,7 +119,7 @@ class Terrain:
         ]
         return {
             "x0": x0, "y0": y0, "spacing": spacing,
-            "columns": columns, "rows": rows, "heights": heights,
+            "columns": columns, "rows": rows, "heights": heights, "fade": FADE_M,
         }
 
     def _dunes(self, x, y, distance):
@@ -165,12 +183,20 @@ class Terrain:
 
     def _level_points(self):
         """The path, and the side roads with a point about every FIELD_CELL_M."""
-        points = list(self.road.path)
+        return self.road.path + self.side_road_points(FIELD_CELL_M)
+
+    def side_road_points(self, spacing):
+        points = []
         for line in self.side_roads:
             for (ax, ay), (bx, by) in zip(line, line[1:]):
-                count = max(1, math.ceil(math.dist((ax, ay), (bx, by)) / FIELD_CELL_M))
+                count = max(1, math.ceil(math.dist((ax, ay), (bx, by)) / spacing))
                 points += [(ax + (bx - ax) * k / count, ay + (by - ay) * k / count) for k in range(count + 1)]
         return points
+
+    def rough_distance(self, x, y):
+        """(distance to the path or a side road, how far off that can be), without a look at every point."""
+        distance = self._distance_to_path(x, y)
+        return distance, 2.0 * self._field[2]
 
     def _build_field(self):
         """Distance to the path (or a side road) on a coarse grid.

@@ -9,6 +9,7 @@ import { ZEBRA_BAR_M, zebraBars } from './zebra.js';
 const RADIANS = Math.PI / 180;
 const INK = '#2a2b29';
 const FAINT = '#8f8b7b';
+const ROCK = '#b5765859', CACTUS = '#6f8f4e8c';
 const WHEEL = [0.84, 0.3];         // meters
 const CAR_PX = 24;                 // the car's length on the map, at least: zoomed out, it is a marker and not to scale
 const THIN_LINE = 0.1;             // meters: without dark edges, so that many lines stay readable
@@ -39,6 +40,8 @@ export function drawTopView(canvas, player, camera, edit = null) {
   ctx.translate(-camera.x, -camera.y);
   ctx.lineJoin = ctx.lineCap = 'round';   // a line of two points close together is a dot
   drawGrid(ctx, camera, width * pixel, height * pixel);
+  // not while editing: they make room for the new road once it is there
+  if (!edit && player.ground) drawScenery(ctx, player.ground.scenery);
   drawRoad(ctx, path ?? world.path, world, pixel);
   crosswalks.forEach((crosswalk, i) => drawCrosswalk(ctx, crosswalk, pixel, isPicked('crosswalks', i), Boolean(edit)));
   obstacles.forEach((obstacle, i) => drawObstacle(ctx, obstacle, world.obstacle_type, pixel, isPicked('obstacles', i)));
@@ -103,6 +106,18 @@ function drawGrid(ctx, { x, y, scale }, width, height) {
   ctx.strokeStyle = '#2a2b2917';
   ctx.lineWidth = 1 / scale;
   ctx.stroke();
+}
+
+/** What the car crashes into off the road: rocks and hills, and cacti. Paler than obstacles, which the car's code knows. */
+function drawScenery(ctx, { rocks, cacti, hills }) {
+  const circles = (places, color) => {
+    ctx.beginPath();
+    for (const [x, y, radius] of places) { ctx.moveTo(x + radius, y); ctx.arc(x, y, radius, 0, 7); }
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  circles([...rocks, ...hills.map(({ x, y, foot }) => [x, y, foot])], ROCK);
+  circles(cacti.map(([x, y, size]) => [x, y, size * 0.6]), CACTUS);
 }
 
 /** The road, with the side roads that cross it: all edges first, so that where they cross is open. */

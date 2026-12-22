@@ -1,13 +1,16 @@
 """Road distances, LiDAR, terrain and suspension."""
 
 import math
+import pathlib
 import random
 import unittest
 
+from core.collision import _contact
 from core.config import LIMITS, read_car_limits
-from core.geometry import Road
+from core.geometry import Road, rectangle
+from core.scenery import Scenery, _inside
 from core.suspension import front_wheel_angles
-from core.terrain import Terrain
+from core.terrain import FADE_M, Terrain
 from tests.helpers import PART1, STRAIGHT_ROAD, part1, simulate, state
 
 BUMPY = '\nterrain = "bumpy"\n'
@@ -148,6 +151,62 @@ class Ground(unittest.TestCase):
         start = state(sim)
         sim.run(300)
         self.assertEqual(state(sim), start)
+
+
+class PastTheGrid(unittest.TestCase):
+    def test_ground_goes_on_from_the_grid_and_sinks_to_level(self):
+        for kind in ("smooth", "bumpy"):
+            terrain = Terrain(part1().road, kind)
+            x0, y0, width, _ = terrain.area()
+            edge = terrain.height(x0 + width, y0 + 30.0)
+            self.assertNotEqual(edge, 0.0)
+            self.assertAlmostEqual(terrain.height(x0 + width + 0.01, y0 + 30.0), edge, places=3)
+            self.assertAlmostEqual(terrain.height(x0 + width + FADE_M / 2, y0 + 30.0), edge / 2)
+            self.assertEqual(terrain.height(x0 + width + FADE_M, y0 + 30.0), 0.0)
+
+
+class Desert(unittest.TestCase):
+    """The rocks, cacti and hills around the road."""
+
+    def drive_at(self, x, y, reach, heading=0.0):
+        """Full gas towards (x, y), from 8 m before its edge."""
+        c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+        start = f"car_init = [{x - (reach + 8) * c}, {y - (reach + 8) * s}, {heading}, 0, 0]\n"
+        sim = part1(world_config=PART1["world_config.py"] + "\n" + start)
+        sim.manual = (1.0, 0.0)
+        sim.run(240)
+        return sim
+
+    def test_the_car_cannot_drive_through_them(self):
+        desert = part1().scenery
+        rock = max(desert.rocks, key=lambda rock: rock[2])
+        hill, (x, y, size, angle) = desert.hills[0], desert.cacti[0]
+        for name, place in {
+            "rock": rock[:3],
+            "cactus": (x, y, size, math.degrees(angle) + 90.0),
+            "hill": (hill["x"], hill["y"], hill["foot"]),
+        }.items():
+            with self.subTest(name):
+                sim = self.drive_at(*place)
+                self.assertIsNotNone(sim.last_contact)
+                car = sim.car
+                box = rectangle(car.x, car.y, car.angle, car.length, car.width)
+                for solid in sim.scenery.near(car.x, car.y, 3.0):
+                    self.assertTrue((contact := _contact(box, solid)) is None or contact[2] < 0.01)
+
+    def test_none_stand_on_a_road_or_inside_a_loop(self):
+        road = part1().road
+        side = [(0, -80), (0, 80)]
+        desert = Scenery(road, Terrain(road, side_roads=[side]))
+        self.assertGreater(len(desert.rocks), 20)
+        self.assertGreater(len(desert.cacti), 20)
+        for x, y, size, _ in desert.rocks + desert.cacti:
+            self.assertGreater(road.closest_point(x, y)[0], road.width / 2 + size)
+            self.assertGreater(abs(x), road.width / 2 + size)
+            self.assertFalse(_inside(road.path, x, y))
+
+    def test_the_same_every_time(self):
+        self.assertEqual(part1().scenery.drawn(), part1().scenery.drawn())
 
 
 class Springs(unittest.TestCase):

@@ -14,6 +14,7 @@ from .draw_lines import normalize_line
 from .geometry import Road, rectangle
 from .movers import Mover
 from .reader_code import ReaderError, entry_point, explain, run_file
+from .scenery import CLEAR_M, Scenery
 from .sensors import ScannedSensors
 from .suspension import GRAVITY, Suspension, front_wheel_angles
 from .terrain import Terrain
@@ -276,6 +277,7 @@ class Simulation:
         path = self.world_model.road_data["path"]
         self.road = Road(path, config.road_width, config.loop, self.world_model.obstacles)
         self.terrain = Terrain(self.road, config.terrain, config.side_roads)
+        self.scenery = Scenery(self.road, self.terrain)
         self.obstacle_type = config.obstacle_type
         self.crosswalks = config.crosswalks
         self.side_roads = config.side_roads
@@ -346,8 +348,13 @@ class Simulation:
             mover.step(self.time, DT, box, self.movers)
 
     def _stop_at_obstacles(self, before):
-        rectangles = self.road.rectangles + [mover.box for mover in self.movers]
-        impact = collision.resolve(self.car, (before["x"], before["y"]), rectangles, DT)
+        car = self.car
+        obstacles = self.road.rectangles + [mover.box for mover in self.movers]
+        reach = math.hypot(car.length, car.width) / 2.0
+        # off_middle is from the step before; half of CLEAR_M is more than the car moves in one
+        if self.off_middle + reach > (self.road.width + CLEAR_M) / 2.0:
+            obstacles += self.scenery.near(car.x, car.y, reach)
+        impact = collision.resolve(car, (before["x"], before["y"]), obstacles, DT)
         if impact is None:
             return
         last, self.last_contact = self.last_contact, self.time

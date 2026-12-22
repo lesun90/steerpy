@@ -38,7 +38,7 @@ export class Player {
 
     this.state = null;           // the latest snapshot from Python
     this.world = null;
-    this.ground = null;          // heights for drawing: {grid, features, patches: Map}
+    this.ground = null;          // for drawing: {grid, features, scenery, patches: Map}
     this.limits = null;
     this.model = 'kinematic';
     this.trail = [];             // [x, y, heading], ten per second
@@ -304,7 +304,7 @@ export class Player {
     for (let start = 0; start !== null;) {
       const reply = await this._ask('ground', { start });
       if (!reply || this.world !== world) return;
-      if (reply.grid) Object.assign(ground, { grid: reply.grid, features: reply.features });
+      if (reply.grid) Object.assign(ground, { grid: reply.grid, features: reply.features, scenery: reply.scenery });
       for (const [cell, heights] of reply.patches) ground.patches.set(cell, heights);
       start = reply.next;
     }

@@ -10,12 +10,14 @@ SMALLEST_M = 1e-6
 
 
 def resolve(car, before, obstacles, dt):
-    """Push the car out of `obstacles` (rectangles) and take away its speed into them.
+    """Push the car out of `obstacles` and take away its speed into them.
+
+    obstacles: rectangles as geometry.rectangle() makes them, and circles (x, y, radius).
 
     before: (x, y) one step ago. Returns the speed of the impact in m/s, or None without contact.
     """
     reach = math.hypot(car.length, car.width) / 2.0
-    near = [o for o in obstacles if math.dist((car.x, car.y), o[:2]) < reach + math.hypot(*o[4:])]
+    near = [o for o in obstacles if math.dist((car.x, car.y), o[:2]) < reach + _reach(o)]
     if not near:
         return None
     # measured, because a reader's own car model may not set vx and vy
@@ -58,8 +60,14 @@ def touching(a, b):
     return _contact(a, b) is not None
 
 
+def _reach(obstacle):
+    return obstacle[2] if len(obstacle) == 3 else math.hypot(*obstacle[4:])
+
+
 def _contact(car, obstacle):
     """(normal_x, normal_y, depth, x, y): the shortest way out for the car, and where they touch."""
+    if len(obstacle) == 3:
+        return _circle_contact(car, obstacle)
     dx, dy = car[0] - obstacle[0], car[1] - obstacle[1]
     best = None
     for _, _, c, s, _, _ in (obstacle, car):
@@ -75,6 +83,24 @@ def _contact(car, obstacle):
     if not shared:
         return None
     return (*best, sum(x for x, _ in shared) / len(shared), sum(y for _, y in shared) / len(shared))
+
+
+def _circle_contact(car, circle):
+    x, y, c, s, half_length, half_width = car
+    dx, dy = circle[0] - x, circle[1] - y
+    along, side = c * dx + s * dy, c * dy - s * dx       # the circle's middle, as the car sees it
+    u, v = max(-half_length, min(half_length, along)), max(-half_width, min(half_width, side))
+    apart = math.hypot(along - u, side - v)
+    if apart > SMALLEST_M:
+        depth = circle[2] - apart
+        nu, nv = (u - along) / apart, (v - side) / apart
+    else:       # its middle is under the car: out over the nearest side
+        ends, sides = half_length - abs(along), half_width - abs(side)
+        depth = circle[2] + min(ends, sides)
+        nu, nv = (-math.copysign(1.0, along), 0.0) if ends < sides else (0.0, -math.copysign(1.0, side))
+    if depth <= SMALLEST_M:
+        return None
+    return (c * nu - s * nv, s * nu + c * nv, depth, x + c * u - s * v, y + s * u + c * v)
 
 
 def _half_size(box, ax, ay):

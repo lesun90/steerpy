@@ -886,6 +886,16 @@ const flows = {
     await page.click('[data-camera=side]');
     assert.equal((await view()).around, 90);
 
+    // past the grid of heights too, the ground on the page is the ground that Python drives on
+    await reader.write({ 'world_config.py': await reader.code('world_config.py') + '\ncar_init = [-100, 140, 135, 0, 0]\n' });
+    await reader.click('#run');
+    await reader.until(() => window.steerpy.player.state.x < -99 && window.steerpy.view3d.scene.ground?.grid === window.steerpy.player.ground?.grid, 20000);
+    const apart = await page.evaluate(() => {
+      const { player: { state }, view3d } = window.steerpy;
+      return Math.abs(state.wheel_ground.reduce((sum, height) => sum + height / 4, 0) - view3d.scene.ground.height(state.x, state.y));
+    });
+    assert(apart < 0.1, `the wheels are ${apart} m from the ground in the picture`);
+
     // Settings can turn it off; everything else goes on
     await page.evaluate(() => window.steerpy.player.setPaused(false));
     await reader.set('show3d', false);

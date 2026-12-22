@@ -87,6 +87,27 @@ class Collision(unittest.TestCase):
         sim.run(2)
         self.assertLess(overlap(sim), 0.01)
 
+    def test_every_car_model_stays_outside_a_circle(self):
+        choose = random.Random(4)
+        for model in CAR_MODELS:
+            for _ in range(4):
+                circle = (9, choose.uniform(-1.5, 1.5), choose.uniform(0.3, 3.0))
+                with self.subTest(model=model, circle=circle):
+                    sim = drive_into((150, 0, 1, 1, 0), model=model)
+                    sim.road.rectangles.append(circle)
+                    for step in range(240):
+                        sim.manual = (1.0, 0.0 if sim.last_contact is None else math.sin(step / 40))
+                        sim.step()
+                        self.assertLess(overlap(sim), 0.01)
+                    self.assertIsNotNone(sim.last_contact)
+
+    def test_a_car_that_starts_on_a_circle_is_pushed_out(self):
+        for x, y in ((0.3, 0.2), (-1.9, 0.0), (0.0, 0.0)):
+            sim = drive_into((150, 0, 1, 1, 0))
+            sim.road.rectangles.append((x, y, 0.5))
+            sim.run(2)
+            self.assertLess(overlap(sim), 0.01)
+
     def test_the_body_does_not_flip(self):
         sim = drive_into((60, 0, 4, 2, 0))
         tilt = 0.0

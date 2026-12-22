@@ -124,6 +124,7 @@ class Bridge:
         if start == 0:
             reply["grid"] = terrain.grid()
             reply["features"] = terrain.features()
+            reply["scenery"] = self.sim.scenery.drawn()
             self._fine_cells = terrain.fine_cells()
         stop_at = time.perf_counter() + GROUND_BUDGET_S
         for k in range(start, len(self._fine_cells)):

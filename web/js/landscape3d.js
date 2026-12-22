@@ -1,5 +1,5 @@
-// The low-poly desert: sky, mesas, ground with the road and crosswalks, path line, rocks, cacti and obstacles.
-// Everything here is for looks. Heights come from Python through Ground.
+// The low-poly desert: sky, hills, ground with the road and crosswalks, path line, rocks, cacti and obstacles.
+// Everything here is for looks. Heights, and where rocks, cacti and hills stand, come from Python.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
@@ -10,7 +10,8 @@ import { ZEBRA_BAR_M, zebraBars } from './zebra.js';
 
 export const HAZE = 0xe6d3bf;
 const SKY = 0x86b3cc;
-const RIM_M = [60, 170, 420];     // the ground continues this far past the grid, towards the horizon
+const HORIZON_M = 20000;          // the ground continues this far past the grid
+const FOOT_SHARE = 0.25;          // the foot of a hill is this high, as a share of its radius
 const MAX_PIXELS_PER_M = 24;
 const UP = new THREE.Vector3(0, 0, 1);
 const ROCK_COLORS = [0xb57658, 0xc48c6b, 0xa5684c, 0xcb9c7b];
@@ -41,29 +42,24 @@ export function makeSky() {
   }));
 }
 
-/** Banded hills in a ring that starts `clear` meters from the middle. */
-function makeMesas(clear) {
-  const random = makeRandom(11), parts = [];
+/** Banded hills, each on a foot whose edge at the ground is the circle that the car stops at. */
+function makeHills(hills) {
+  const parts = [];
   const bands = [0xb87558, 0xcf9a77, 0xbf8163, 0xd8ab8a, 0xb06c51];
-  for (let i = 0; i < 26; i++) {
-    const angle = i / 26 * Math.PI * 2 + random() * 0.16;
-    const distance = clear + random() * 190, radius = 14 + random() * 26, height = 12 + random() * 30;
-    const sides = 8 + Math.floor(random() * 4);
-    const outline = Array.from({ length: sides }, (_, k) => [k / sides * Math.PI * 2, 0.72 + random() * 0.42]);
-    const [x, y] = [Math.cos(angle) * distance, Math.sin(angle) * distance];
-    const layers = 3 + Math.floor(random() * 3), thickness = (height + 4) / layers;
+  hills.forEach(({ x, y, z, radius, height, foot, outline, layers }, i) => {
+    const thickness = (height + 4) / layers;
     for (let layer = 0; layer < layers; layer++) {
       const size = radius * (1 - layer * 0.085);
       const shape = new THREE.Shape(outline.map(([t, r]) => new THREE.Vector2(Math.cos(t) * r * size, Math.sin(t) * r * size * 0.8)));
       const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-      geometry.translate(x, y, -4 + layer * thickness);
+      geometry.translate(x, y, z - 4 + layer * thickness);
       parts.push(paint(geometry, bands[(layer + i) % bands.length]));
     }
-    const foot = new THREE.ConeGeometry(radius * 1.55, 9, sides, 1);
-    foot.rotateX(Math.PI / 2);
-    foot.translate(x, y, 1);
-    parts.push(paint(foot.toNonIndexed(), 0xcfa27c));
-  }
+    const slope = new THREE.CylinderGeometry(radius * 0.9, foot, radius * FOOT_SHARE, 28, 1);
+    slope.rotateX(Math.PI / 2);
+    slope.translate(x, y, z + radius * FOOT_SHARE / 2);
+    parts.push(paint(slope.toNonIndexed(), 0xcfa27c));
+  });
   return new THREE.Mesh(mergeGeometries(parts), material(0xffffff, { vertexColors: true }));
 }
 
@@ -97,23 +93,20 @@ function rockGeometry() {
 
 /** One mesh for the whole grid, its fine patches, and a rim out to the horizon. */
 function groundGeometry(ground) {
-  const { x0, y0, spacing, columns, rows } = ground.grid;
+  const { x0, y0, spacing, columns, rows, fade } = ground.grid;
   const { steps, patches } = ground;
+  const rims = [fade / 2, fade, HORIZON_M];     // the heights change evenly between these
   const places = (start, count) => [
-    ...RIM_M.map(far => start - far).reverse(),
+    ...rims.map(far => start - far).reverse(),
     ...Array.from({ length: count }, (_, i) => start + i * spacing),
-    ...RIM_M.map(far => start + (count - 1) * spacing + far),
+    ...rims.map(far => start + (count - 1) * spacing + far),
   ];
   const xs = places(x0, columns), ys = places(y0, rows);
   const [width, height] = [(columns - 1) * spacing, (rows - 1) * spacing];
   const positions = [], normals = [], uvs = [], triangles = [];
   const normal = new THREE.Vector3();
   const REACH = 0.4;              // slope is measured this far around a point
-  const flatness = (x, y) => {    // 1 on the grid, 0 at the horizon
-    const outside = Math.max(x0 - x, x - x0 - width, y0 - y, y - y0 - height, 0);
-    return 1 - Math.min(1, outside / RIM_M[1]);
-  };
-  const add = (x, y, z = ground.height(x, y) * flatness(x, y)) => {
+  const add = (x, y, z = ground.height(x, y)) => {
     normal.set(
       ground.height(x - REACH, y) - ground.height(x + REACH, y),
       ground.height(x, y - REACH) - ground.height(x, y + REACH),
@@ -125,15 +118,19 @@ function groundGeometry(ground) {
     return positions.length / 3 - 1;
   };
   const square = (a, b, c, d) => triangles.push(a, b, d, a, d, c);
+  const otherSquare = (a, b, c, d) => triangles.push(a, b, c, b, d, c);
 
   for (const y of ys) for (const x of xs) add(x, y);
-  const rim = RIM_M.length;
+  const rim = rims.length, before = i => i < rim, past = (i, count) => i >= rim + count - 1;
   for (let j = 0; j < ys.length - 1; j++) {
     for (let i = 0; i < xs.length - 1; i++) {
       const corner = j * xs.length + i;
       const cell = (j - rim) * columns + (i - rim);
       const inside = i >= rim && i < rim + columns - 1 && j >= rim && j < rim + rows - 1;
-      if (!inside || !patches.has(cell)) square(corner, corner + 1, corner + xs.length, corner + xs.length + 1);
+      // in two of the four corners of the rim the heights fold along the other diagonal
+      const fold = (before(i) && past(j, rows)) || (past(i, columns) && before(j));
+      if (fold) otherSquare(corner, corner + 1, corner + xs.length, corner + xs.length + 1);
+      else if (!inside || !patches.has(cell)) square(corner, corner + 1, corner + xs.length, corner + xs.length + 1);
       else addPatch(cell, i - rim, j - rim);
     }
   }
@@ -239,8 +236,9 @@ function groundPicture(world, { x0, y0, spacing, columns, rows }, features, maxS
 /**
  * Everything that belongs to one world. Returns {group, lineMaterial, dispose()}.
  * features: the bumps and rocks of bumpy ground, [[x, y, height, radius, isRock], ...]
+ * scenery: the rocks, cacti and hills off the road, as scenery.py has them
  */
-export function makeLandscape(world, ground, features, { textureSize, anisotropy }) {
+export function makeLandscape(world, ground, { features, scenery }, { textureSize, anisotropy }) {
   const group = new THREE.Group();
   const { x0, y0, spacing, columns, rows } = ground.grid;
   const width = (columns - 1) * spacing, height = (rows - 1) * spacing;
@@ -254,14 +252,12 @@ export function makeLandscape(world, ground, features, { textureSize, anisotropy
   sand.receiveShadow = true;
   group.add(sand);
 
-  const mesas = makeMesas(Math.hypot(width, height) / 2 + 45);
-  mesas.position.set(x0 + width / 2, y0 + height / 2, 0);
-  group.add(mesas);
+  group.add(makeHills(scenery.hills));
 
   const lineMaterial = new LineMaterial({ color: 0x064a52, linewidth: 3.4, dashed: true, dashSize: 1.1, gapSize: 0.7 });
   group.add(makePathLine(world, ground, lineMaterial));
   group.add(makeObstacles(world, ground));
-  addNature(group, world, ground, features.filter(([, , , , isRock]) => isRock));
+  addNature(group, ground, scenery, features.filter(([, , , , isRock]) => isRock));
 
   return {
     group,
@@ -290,31 +286,15 @@ function makePathLine({ path, closed }, ground, lineMaterial) {
   return line;
 }
 
-function addNature(group, world, ground, roadRocks) {
-  const { x0, y0, spacing, columns, rows } = ground.grid;
-  const width = (columns - 1) * spacing, height = (rows - 1) * spacing;
-  const random = makeRandom(7);
-  const anywhere = () => [x0 + 5 + random() * (width - 10), y0 + 5 + random() * (height - 10)];
-  // the side roads too, a point every meter or so
-  const sidePoints = (world.side_roads ?? []).flatMap(side => side.slice(1).flatMap(([bx, by], i) => {
-    const [ax, ay] = side[i], count = Math.ceil(Math.hypot(bx - ax, by - ay));
-    return Array.from({ length: count + 1 }, (_, k) => [ax + (bx - ax) * k / count, ay + (by - ay) * k / count]);
-  }));
-  const roadPoints = [...world.path, ...sidePoints];
-  const fromRoad = (x, y) => Math.min(...roadPoints.map(point => Math.hypot(point[0] - x, point[1] - y))) - world.width / 2;
-
-  const rocks = [], cacti = [];
-  const rock = (x, y, size, z, angle, flat) => rocks.push({ at: [x, y, z], angle, size: [size, size * 0.85, size * flat] });
-  const share = width * height / 28000;      // so that a larger world is not emptier
-  for (let i = 0; i < Math.min(600, 110 * share); i++) {
-    const [x, y] = anywhere(), size = 0.3 + random() ** 2.4 * 2.1, angle = random() * 6;
-    if (fromRoad(x, y) > size + (size > 0.6 ? 6 : 1)) rock(x, y, size, ground.height(x, y) + size * 0.1, angle, 0.7);
+function addNature(group, ground, { rocks: offRoad, cacti: plants }, roadRocks) {
+  const rocks = offRoad.map(([x, y, size, angle]) => (
+    { at: [x, y, ground.height(x, y) + size * 0.1], angle, size: [size, size * 0.85, size * 0.7] }));
+  // the car drives over these: their tops are the bumps that Python has there
+  for (const [x, y, height, radius] of roadRocks) {
+    rocks.push({ at: [x, y, ground.height(x, y) - height], angle: x + y, size: [radius * 0.6, radius * 0.6, height] });
   }
-  for (const [x, y, , radius] of roadRocks) rock(x, y, radius * 0.6, ground.height(x, y) - radius * 0.2, x + y, 0.55);
-  for (let i = 0; i < Math.min(200, 110 * share); i++) {
-    const [x, y] = anywhere(), size = 0.7 + random() * 0.8, angle = random() * 6;
-    if (fromRoad(x, y) > 4) cacti.push({ at: [x, y, ground.height(x, y) - 0.1], angle, size: [size, size, size] });
-  }
+  const cacti = plants.map(([x, y, size, angle]) => (
+    { at: [x, y, ground.height(x, y) - 0.1], angle, size: [size, size, size] }));
 
   const color = new THREE.Color();
   const rockMesh = scatter(rockGeometry(), material(0xffffff), rocks);

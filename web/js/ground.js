@@ -1,6 +1,6 @@
 // The ground as Python sent it: a coarse grid of heights, with finer patches near a bumpy road.
 export class Ground {
-  /** grid: {x0, y0, spacing, columns, rows, heights}. patches: Map of cell -> heights, edges included. */
+  /** grid: {x0, y0, spacing, columns, rows, heights, fade}. patches: Map of cell -> heights, edges included. */
   constructor({ grid, patches }) {
     this.grid = grid;
     this.patches = patches;
@@ -8,8 +8,14 @@ export class Ground {
     this.steps = first ? Math.sqrt(first.length) - 1 : 0;       // per cell and direction
   }
 
-  /** Height between the points that Python sent. Outside the grid, that of its edge. */
+  /** Height between the points that Python sent. Outside the grid, that of its edge, sinking to 0 over `fade` meters: as terrain.py has it. */
   height(x, y) {
+    const { x0, y0, spacing, columns, rows, fade } = this.grid;
+    const outside = Math.max(x0 - x, x - x0 - (columns - 1) * spacing, y0 - y, y - y0 - (rows - 1) * spacing, 0);
+    return outside < fade ? this._inside(x, y) * (1 - outside / fade) : 0;
+  }
+
+  _inside(x, y) {
     const { x0, y0, spacing, columns, rows, heights } = this.grid;
     const u = within((x - x0) / spacing, columns - 1), v = within((y - y0) / spacing, rows - 1);
     const i = Math.floor(u), j = Math.floor(v);

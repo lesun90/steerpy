@@ -13,6 +13,7 @@ export const PYTHON_FILES = [
   'core/geometry.py',
   'core/movers.py',
   'core/reader_code.py',
+  'core/scenery.py',
   'core/sensors.py',
   'core/simulation.py',
   'core/suspension.py',

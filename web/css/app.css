@@ -465,6 +465,9 @@ dialog .button { margin-top: 6px; }
 #app[data-look=bench] .floats.main { order: -1; width: min(440px, 100%); }
 #app[data-look=bench] .floats.main.plot canvas { height: 220px; }
 #app[data-look=bench] .floats.main.top-view .canvas-area { height: 290px; }
+/* under a big map, the plots go to the bottom: the car is in between */
+#app[data-look=bench] .side:has(.main.top-view) { bottom: 12px; }
+#app[data-look=bench] .floats.main.top-view { margin-bottom: auto; }
 #speedPlot, #steerPlot { touch-action: pan-y; }
 @media (max-width: 599px) {
   #app[data-look=bench] .floats { width: min(240px, 64vw); }

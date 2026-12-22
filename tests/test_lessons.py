@@ -76,10 +76,29 @@ class LessonTest(unittest.TestCase):
         obeys = lesson("part-0", **edited("obey the plan"))
         self.assertLess(drive(obeys, 60), 0.5)
         self.assertAlmostEqual(obeys.car.speed, 5.0, delta=0.1)
-        right = lesson("part-0", **edited("obey the plan"), **edited("change the trajectory", LEFT=(0, -3), SPEED=(5, 8)))
-        self.assertLess(drive(right, 60), right.road.width / 2)
-        self.assertGreater(right.off_middle, 2.5)
-        self.assertAlmostEqual(right.car.speed, 8.0, delta=0.2)
+
+    def test_part_0_goes_where_the_points_say(self):
+        edits = json.loads((LESSONS / "part-0" / "manifest.json").read_text(encoding="utf-8"))["edits"]
+
+        def with_second_point(point):
+            planner = (LESSONS / "part-0" / "planner.py").read_text(encoding="utf-8")
+            for name in ("the road's planner steps aside", "points by hand"):
+                planner = planner.replace(edits[name]["find"], edits[name]["replace"])
+            self.assertIn("(30, -2, 5)", planner)
+            follow = edits["go from point to point"]
+            controller = (LESSONS / "part-0" / "controller.py").read_text(encoding="utf-8").replace(follow["find"], follow["replace"])
+            return lesson("part-0", **{"planner.py": planner.replace("(30, -2, 5)", str(point)), "controller.py": controller})
+
+        for x, y, speed in ((30, -2, 5), (30, 3, 5), (30, -2, 1)):
+            with self.subTest(point=(x, y, speed)):
+                sim = with_second_point((x, y, speed))
+                while sim.car.x < x:
+                    sim.step()
+                self.assertAlmostEqual(sim.car.y, y, delta=1.2)
+                self.assertAlmostEqual(sim.car.speed, speed, delta=0.3)
+                drive(sim, 12)
+                self.assertLess(math.dist((sim.car.x, sim.car.y), (60, 10)), 0.5, "stops at the last point")
+                self.assertAlmostEqual(sim.car.speed, 0, delta=0.05)
 
     def test_part_1_laps_at_5_mps(self):
         sim = lesson("part-1")

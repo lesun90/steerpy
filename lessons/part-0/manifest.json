@@ -8,6 +8,7 @@
     {"file": "controller.py", "name": "PEDAL", "value": "-0.5", "effect": "watch SPEED, and which way the car goes"}
   ],
   "edits": {
-    "missing bracket": {"file": "controller.py", "find": "[PEDAL, STEER]", "replace": "[PEDAL, STEER"}
+    "missing bracket": {"file": "controller.py", "find": "[PEDAL, STEER]", "replace": "[PEDAL, STEER"},
+    "turn in the corner": {"file": "controller.py", "find": "    return [PEDAL, STEER]", "replace": "    if car.x > 35:\n        return [PEDAL, -0.1]\n    return [PEDAL, STEER]"}
   }
 }

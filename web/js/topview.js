@@ -10,6 +10,7 @@ const RADIANS = Math.PI / 180;
 const INK = '#2a2b29';
 const FAINT = '#8f8b7b';
 const WHEEL = [0.84, 0.3];         // meters
+const CAR_PX = 24;                 // the car's length on the map, at least: zoomed out, it is a marker and not to scale
 const THIN_LINE = 0.1;             // meters: without dark edges, so that many lines stay readable
 
 /**
@@ -228,6 +229,9 @@ function drawLidar(ctx, { x, y, heading_deg, lidar }, range, pixel) {
 
 function drawCar(ctx, { x, y, heading_deg, front_wheels_deg }, { length, width, wheelbase }, pixel) {
   inPlace(ctx, x, y, heading_deg, () => {
+    const larger = Math.max(1, CAR_PX * pixel / length);
+    ctx.scale(larger, larger);
+    pixel /= larger;
     const axle = wheelbase / 2, side = width * 0.43;
     box(ctx, length * 0.92, width * 0.75, '#c9502e', pixel);
     ctx.fillStyle = INK;

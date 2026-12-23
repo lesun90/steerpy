@@ -9,7 +9,7 @@ KI_SPEED = 0.02
 KP_STEER = 0.5
 KD_STEER = 0.0
 # how far ahead to aim, in meters along the
-# planner path, from the car's foot on it
+# planner path, from the spot beside the car
 LOOKAHEAD = 4.0
 
 DT = 1 / 100  # seconds per step

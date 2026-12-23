@@ -6,5 +6,9 @@
     {"file": "controller.py", "name": "KI_SPEED", "value": "0", "effect": "watch where SPEED ends up, and compare it with the dashed line"},
     {"file": "controller.py", "name": "KI_SPEED", "value": "0.3", "effect": "watch the first ten seconds of SPEED"},
     {"file": "controller.py", "name": "LOOKAHEAD", "value": "14", "effect": "watch the corners in TOP VIEW"}
-  ]
+  ],
+  "edits": {
+    "beside the line": {"file": "world_config.py", "find": "waypoints = [\n    (0, 0),\n    (10, 0),\n    (20, 0),\n    (30, 10),\n    (30, 25),\n    (20, 35),\n    (-10, 35),\n    (-20, 25),\n    (-20, 10),\n    (-10, 0),\n]\nroad_width = 8\nloop = True    # back to the first point", "replace": "waypoints = [(0, 0), (50, 0), (100, 0), (150, 0), (200, 0)]\nroad_width = 8\nloop = False\n\n# the car starts 3 m to the left of the middle:\n# x, y, angle, steering angle, speed\ncar_init = [0, 3, 0, 0, 0]"},
+    "plot the pedal": {"file": "controller.py", "find": "    return p + i\n", "replace": "    plot_pedal(p, i)\n    return p + i\n\n\n# for the PEDAL plot: (seconds, P, I)\npedal_history = []\n\n\ndef plot_pedal(p, i):\n    t = len(pedal_history) * DT\n    # the car takes at most 1, full gas\n    p, i = min(p, 1), min(i, 1)\n    pedal_history.append((t, p, i))\n    # one point in ten is enough for a line\n    points = pedal_history[::10] + [(t, p, i)]\n    drawLine([(t, p) for t, p, i in points],\n             0.25, \"royalblue\", panel=\"PEDAL\",\n             axes=(\"s\", \"pedal\"))\n    drawLine([(t, i) for t, p, i in points],\n             0.25, \"darkorange\", panel=\"PEDAL\")\n"}
+  }
 }

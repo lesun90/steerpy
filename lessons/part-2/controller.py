@@ -27,8 +27,8 @@ SEARCH = "gradient_descent"
 SAMPLES = 200
 # gradient_descent: strides downhill
 ITERATIONS = 8
-# how long one stride is: a pedal that got
-# all of it would move this much
+# how long the first stride is: no pedal and
+# no wheel moves farther than this in it
 STEP_SIZE = 0.3
 # how far the foot feels around
 NUDGE = 0.05
@@ -41,6 +41,9 @@ MAX_STEER = 40   # degrees
 ENGINE = 12      # m/s faster per s
 FRICTION = 0.16  # speed lost per s
 WHEELBASE = 2.8  # meters
+# seconds until the car goes where its nose
+# points. 0: at once, it never slides
+SLIDE = 0
 
 # seconds per control step (SteerPy's own
 # step is 1/100 s)
@@ -55,16 +58,23 @@ tried_controls = []
 frame = 0
 
 
-def predict(x, y, angle, speed, pedal, wheel):
+def predict(x, y, angle, direction, speed, pedal, wheel):
     # where will the car be one
     # control step later?
+    # the pedal adds speed, friction eats
+    # some of it
     speed += pedal * ENGINE * PREDICT_DT
     speed -= speed * FRICTION * PREDICT_DT
+    # the wheel turns the nose
     turn = math.tan(math.radians(wheel * MAX_STEER))
     angle -= speed / WHEELBASE * turn * PREDICT_DT
-    x += math.cos(angle) * speed * PREDICT_DT
-    y += math.sin(angle) * speed * PREDICT_DT
-    return x, y, angle, speed
+    # the car goes where its nose points, or,
+    # when it slides, a bit later
+    lag = SLIDE / (SLIDE + PREDICT_DT)
+    direction = angle + lag * (direction - angle)
+    x += math.cos(direction) * speed * PREDICT_DT
+    y += math.sin(direction) * speed * PREDICT_DT
+    return x, y, angle, direction, speed
 
 
 def cost(controls, car, trajectory):
@@ -72,13 +82,12 @@ def cost(controls, car, trajectory):
     # up everything that we do not like.
     # trajectory: the planner path, each
     # (x, y, speed, ...)
-    x, y, speed = car.x, car.y, car.speed
-    angle = math.radians(car.angle)
+    x, y, angle, direction, speed = state_of(car)
     total = 0.0
     nearest = 0
     for pedal, wheel in controls:
-        x, y, angle, speed = predict(
-            x, y, angle, speed, pedal, wheel)
+        x, y, angle, direction, speed = predict(
+            x, y, angle, direction, speed, pedal, wheel)
 
         # the nearest point of the planner
         # path, looked for from the last one
@@ -89,8 +98,11 @@ def cost(controls, car, trajectory):
 
         speed_error = trajectory[nearest][2] - speed
 
+        # beside the planner path
         total += WEIGHT_LINE * lateral_error ** 2
+        # too slow, or too fast
         total += WEIGHT_SPEED * speed_error ** 2
+        # too close to an obstacle
         for point in car.obstacle_points:
             distance = math.dist((x, y), point)
             too_close = SAFE_DISTANCE - distance
@@ -102,24 +114,19 @@ def cost(controls, car, trajectory):
 def random_sampling(car, trajectory):
     # try random controls, keep the best
     for i in range(SAMPLES):
-        controls = []
-        for step in range(HORIZON):
-            pedal = random.uniform(-1, 1)
-            wheel = random.uniform(-1, 1)
-            controls.append((pedal, wheel))
-        tried_controls.append(controls)
-    return lowest_cost(tried_controls, car, trajectory)
+        tried_controls.append(random_controls())
+    return lowest_cost(
+        tried_controls, car, trajectory)
 
 
 def gradient_descent(controls, car, trajectory):
-    # walk downhill: make the controls
-    # better, one stride at a time
+    # walk downhill, each stride a bit
+    # shorter than the last
     for i in range(ITERATIONS):
-        tried_controls.append(controls)
         slope = gradient(controls, car, trajectory)
-        # shorter strides in later iterations
         size = STEP_SIZE * (1 - i / ITERATIONS)
-        controls = gradient_step(controls, slope, size)
+        controls = gradient_step(
+            controls, slope, size)
     return controls
 
 
@@ -165,12 +172,11 @@ def limit(value):
 
 
 def draw(controls, car, width, color):
-    x, y, speed = car.x, car.y, car.speed
-    angle = math.radians(car.angle)
+    x, y, angle, direction, speed = state_of(car)
     line = [(x, y)]
     for pedal, wheel in controls:
-        x, y, angle, speed = predict(
-            x, y, angle, speed, pedal, wheel)
+        x, y, angle, direction, speed = predict(
+            x, y, angle, direction, speed, pedal, wheel)
         line.append((x, y))
     drawLine(line, width, color)
 
@@ -179,6 +185,22 @@ def draw(controls, car, width, color):
 # TOOLS: the Python behind the steps. You can
 # use these without reading them.
 # ======================================
+
+def state_of(car):
+    # what predict() starts from: where the
+    # car is, where its nose points, which
+    # way it goes, and how fast
+    angle = math.radians(car.angle)
+    direction = angle
+    # (a car that hardly moves goes nowhere)
+    if car.speed > 0.5:
+        going = math.atan2(car.vy, car.vx)
+        # the slide: from the nose to the way
+        # it goes, the short way round
+        slide = math.remainder(going - angle, 2 * math.pi)
+        direction = angle + slide
+    return car.x, car.y, angle, direction, car.speed
+
 
 def nearest_point(trajectory, start, x, y):
     # the index of the planner path's point
@@ -194,6 +216,17 @@ def nearest_point(trajectory, start, x, y):
         nearest += 1
         distance = next_distance
     return nearest
+
+
+def random_controls():
+    # any pedal and any wheel, for each
+    # control step
+    controls = []
+    for step in range(HORIZON):
+        pedal = random.uniform(-1, 1)
+        wheel = random.uniform(-1, 1)
+        controls.append((pedal, wheel))
+    return controls
 
 
 def lowest_cost(candidates, car, trajectory):

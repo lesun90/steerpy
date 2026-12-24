@@ -161,7 +161,7 @@ class LessonTest(unittest.TestCase):
         sim = lesson("part-2")
         self.assertLess(drive(sim, 8), sim.road.width / 2)
         self.assertIsNone(sim.last_contact, "never touches the obstacle")
-        self.assertLess(sim.car.x, 0, "past the obstacle at (4, 36)")
+        self.assertLess(sim.car.x, 0, "past the obstacle at (7, 36)")
         drive(sim, 10)
         self.assertAlmostEqual(sim.car.speed, 5.0, delta=0.3)
 

@@ -37,6 +37,18 @@ class Collision(unittest.TestCase):
         self.assertEqual(len(log), 1, log)
         self.assertRegex(log[0], r"^The car hit an obstacle at \d+\.\d m/s$")
 
+    def test_the_first_touch_is_logged_however_soft_it_is(self):
+        log = []
+        sim = drive_into((20, 0, 4, 2, 0), log=log)
+        sim.manual = (0.0, 0.0)
+        while sim.last_contact is None:         # creep up to it, nearly without speed
+            sim.car.speed, sim.car.vx, sim.car.vy = 0.2, 0.2, 0.0
+            sim.step()
+        for _ in range(3 * HZ):                 # leaning on it is no news
+            sim.car.speed, sim.car.vx, sim.car.vy = 0.2, 0.2, 0.0
+            sim.step()
+        self.assertEqual(log, ["The car touched an obstacle"])
+
     def test_car_can_back_away(self):
         sim = drive_into((20, 0, 4, 2, 0))
         sim.run(5 * HZ)

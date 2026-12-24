@@ -32,7 +32,7 @@ MAX_LINES = 500            # per step, in the top view and in each panel; older 
 MAX_PANELS = 4             # panels beyond these are not drawn
 PARKED_SPEED = 0.05        # below this, a car with no throttle does not roll downhill
 NEW_HIT_AFTER_S = 1.0      # contact after a shorter break is still the same hit
-NEW_HIT_SPEED = 0.3        # slower contact is leaning on the obstacle, and is not logged
+NEW_HIT_SPEED = 0.3        # slower contact is leaning on the obstacle: only the first touch of a run is logged
 
 _SRC = pathlib.Path(__file__).resolve().parent.parent
 _DEFAULT_PATHS = {
@@ -361,6 +361,8 @@ class Simulation:
         last, self.last_contact = self.last_contact, self.time
         if impact > NEW_HIT_SPEED and (last is None or self.time - last > NEW_HIT_AFTER_S):
             self.on_log(f"The car hit an obstacle at {impact:.1f} m/s")
+        elif last is None:
+            self.on_log("The car touched an obstacle")
 
     def _move_over_ground(self, before):
         car, springs = self.car, self.suspension

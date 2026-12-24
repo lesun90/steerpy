@@ -215,7 +215,7 @@ moving_obstacles = [      # optional
 car_init = [-15.0, -10.0, 0.0, 0.0, 0.0]  # optional
 ```
 
-Obstacles are solid and do not move. A car that drives into one stops, or scrapes along it and turns. The page then shows `Hit an obstacle`, and the log has the speed of the impact.
+Obstacles are solid and do not move. A car that drives into one stops, or scrapes along it and turns. The page then shows `Hit an obstacle`, and the log has the speed of the impact. A touch slower than 0.3 m/s is logged once in a run, without a speed: `The car touched an obstacle`.
 
 Rocks, cacti and hills stand in the desert around the road, and the car cannot drive through them. They are at least 1 m off the road, and there are none inside a road that is a loop. The top view shows them in pale colors. The car's code is not told about them. The rocks on a bumpy road are small, and the car drives over those.
 

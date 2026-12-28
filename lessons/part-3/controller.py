@@ -5,21 +5,17 @@ import random
 # new random numbers on every run
 random.seed()
 
-# how many samples (noisy copies of the
-# control sequence) the controller imagines,
-# ten times a second
+# the crowd: how many samples (noisy copies
+# of the control sequence) it imagines, ten
+# times a second; how much noise each one
+# gets, up to this much more or less pedal
+# and wheel; how many points of cost above
+# the best sample halve a sample's weight
+# (its vote); and how many control steps of
+# 0.1 seconds each one looks ahead
 SAMPLES = 200
-# how much noise each sample gets: up to this
-# much more or less pedal and wheel
 NOISE = 0.5
-# whom the weighted average listens to: a
-# sample's weight (its vote) halves for every
-# TEMPERATURE points of cost above the best
-# sample
 TEMPERATURE = 5
-
-# how far ahead the controller predicts,
-# in control steps of 0.1 seconds
 HORIZON = 12
 
 # what the controller cares about:
@@ -103,8 +99,10 @@ def cost(controls, car, trajectory):
             too_close = SAFE_DISTANCE - distance
             if too_close > 0 and OBSTACLE_SCORE == "touch or not":
                 # 1 cm too close costs the
-                # same as 2 m too close
+                # same as 2 m too close, once
+                # per control step
                 total += WEIGHT_CRASH
+                break
             elif too_close > 0:
                 total += WEIGHT_CRASH * too_close
     return total

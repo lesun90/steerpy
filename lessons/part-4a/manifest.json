@@ -6,6 +6,10 @@
     {"file": "planner.py", "name": "PATH_PLANNING_HORIZON", "value": "20", "effect": "too short to see the dead end: the wide lane looks better. Press Restart run"},
     {"file": "planner.py", "name": "PATH_PLANNING_HORIZON", "value": "30", "effect": "it sees the dead end, but late. Press Restart run, and watch the divider's nose"},
     {"file": "planner.py", "name": "PATH_PLANNING_HORIZON", "value": "40", "effect": "just far enough: it takes the narrow lane before the divider. Press Restart run"},
-    {"file": "planner.py", "name": "NODES_PER_LAYER", "value": "1", "effect": "one node per layer: nothing to choose. Press Restart run"}
-  ]
+    {"file": "planner.py", "name": "NODES_PER_LAYER", "value": "1", "effect": "one node per layer: nothing to choose. Press Restart run"},
+    {"file": "planner.py", "name": "LAYERS", "value": "1", "effect": "one long curve, too slow to change lanes in time. Press Restart run"}
+  ],
+  "edits": {
+    "start before a bend": {"file": "world_config.py", "find": "waypoints = [\n    (-10, 0),\n    (0, 0),\n    (10, 0),\n    (20, 0),\n    (30, 0),\n    (40, 0),\n    (50, 0),\n    (60, 0),\n    (70, 0),\n    (80, 10),\n    (80, 25),\n    (70, 35),\n    (60, 35),\n    (50, 35),\n    (40, 35),\n    (30, 35),\n    (20, 35),\n    (10, 35),\n    (0, 35),\n    (-10, 35),\n    (-20, 35),\n    (-30, 25),\n    (-30, 10),\n    (-20, 0),\n]\n", "replace": "waypoints = [\n    (50, 0),\n    (60, 0),\n    (70, 0),\n    (80, 10),\n    (80, 25),\n    (70, 35),\n    (60, 35),\n    (50, 35),\n    (40, 35),\n    (30, 35),\n    (20, 35),\n    (10, 35),\n    (0, 35),\n    (-10, 35),\n    (-20, 35),\n    (-30, 25),\n    (-30, 10),\n    (-20, 0),\n    (-10, 0),\n    (0, 0),\n    (10, 0),\n    (20, 0),\n    (30, 0),\n    (40, 0),\n]\n"}
+  }
 }

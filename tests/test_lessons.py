@@ -220,22 +220,42 @@ class LessonTest(unittest.TestCase):
         sim = lesson("part-4a")
         self.assertLess(drive(sim, 20), sim.road.width / 2)
         self.assertIsNone(sim.last_contact, "never touches the divider or the dead end")
-        self.assertLess(sim.car.y, 30, "past the top straight and round the bend")
+        self.assertGreater(sim.car.y, 5, "past the first straight and round the bend")
 
     def test_part_4a_suggestions_do_what_they_say(self):
-        short, late, enough, one = (suggestion("part-4a", number) for number in range(4))
+        short, late, enough, one, slow = (suggestion("part-4a", number) for number in range(5))
         drive(short, 20)
         self.assertIsNotNone(short.last_contact)
-        self.assertGreater(short.car.x, 10, "stuck in the dead end")
-        self.assertGreater(short.car.y, 35, "on the wide lane's side")
+        self.assertLess(short.car.x, 40, "stuck in the dead end")
+        self.assertLess(short.car.y, 0, "on the wide lane's side")
         drive(late, 20)
         self.assertLess(late.last_contact, 8, "clips the divider's nose")
-        self.assertLess(late.car.y, 30, "and still gets round")
+        self.assertGreater(late.car.y, 5, "and still gets round")
         drive(enough, 20)
         self.assertIsNone(enough.last_contact, "40 m is just far enough")
         drive(one, 20)
         self.assertIsNotNone(one.last_contact)
-        self.assertGreater(one.car.x, 30, "stopped at the divider")
+        self.assertLess(one.car.x, 20, "stopped at the divider")
+        drive(slow, 12)
+        self.assertIsNotNone(slow.last_contact, "one join of 50 m changes lanes too late")
+        self.assertLess(slow.car.y, 0, "on the wide lane's side")
+
+    def test_part_4a_two_mistakes_in_a_mirrored_trap(self):
+        mirrored = [[15, -1, 4.5, 2, 0], [19.5, -1, 4.5, 2, 0], [24, -1, 4.5, 2, 0], [28.5, -1, 4.5, 2, 0], [33, -1, 4.5, 2, 0],
+                    [36.25, 3, 4.5, 2, 90]]
+        for horizon, buffer, passes in ((20, 2.5, False), (50, 2.5, False), (20, 1, False), (50, 1, True), (100, 1, False)):
+            with self.subTest(horizon=horizon, buffer=buffer):
+                sim = part_4a(mirrored, PATH_PLANNING_HORIZON=horizon, BOUNDARY_BUFFER=buffer)
+                drive(sim, 10)
+                self.assertEqual(sim.last_contact is None, passes)
+
+    def test_part_4a_lane_keep(self):
+        for weight, widest, last in ((0, 4, 4), (1, 3.7, 0), (20, 2, 0)):
+            with self.subTest(weight):
+                sim = part_4a([[14, 0.5, 4.5, 2, 0]], WEIGHT_LANE_KEEP=weight)
+                self.assertAlmostEqual(drive(sim, 10), widest, delta=0.3)
+                self.assertAlmostEqual(sim.off_middle, last, delta=0.3)
+                self.assertIsNone(sim.last_contact)
 
     def test_part_4b_follows_the_car_ahead(self):
         sim = lesson("part-4b")               # SCENARIO = "Stop and go"
@@ -265,6 +285,16 @@ class LessonTest(unittest.TestCase):
         self.assertIsNone(close.last_contact)
         default_gaps, _ = follow(lesson("part-4b"), 30, moving=2.5)
         self.assertLess(mean(gaps), mean(default_gaps) - 1.5, "a shorter TIME_GAP follows closer")
+
+
+def part_4a(obstacles, **values):
+    """Part 4a's lesson with these obstacles and these values in its planner."""
+    code = {name: (LESSONS / "part-4a" / name).read_text(encoding="utf-8") for name in ("planner.py", "world_config.py")}
+    for name, value in values.items():
+        code["planner.py"], count = re.subn(rf"^{name} = .*$", f"{name} = {value}", code["planner.py"], flags=re.M)
+        assert count == 1, name
+    code["world_config.py"] = re.sub(r"^obstacles = \[.*?^\]", f"obstacles = {obstacles}", code["world_config.py"], flags=re.M | re.S)
+    return lesson("part-4a", **code)
 
 
 def follow(sim, seconds, moving=None):

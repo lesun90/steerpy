@@ -832,11 +832,6 @@ def draw_path_lattice(reference_line, arriving, layers, joins, boxes,
         for before, join, cost, collision in joins_in:
             draw_both(reference_line, join_points(join), 0.05,
                       join_color(collision, 0.35))
-    for layer in layers:
-        for node in layer:
-            draw_both(reference_line,
-                      [(node.s, node.l), (node.s + 0.01, node.l)],
-                      0.35, "rgb(90, 40, 170)")
 
     grey = "rgb(150, 145, 135)"
     wood = "rgb(125, 90, 53)"
@@ -852,3 +847,10 @@ def draw_path_lattice(reference_line, arriving, layers, joins, boxes,
     for join in joins:
         chosen += join_points(join)
     drawLine(chosen, 0.25, ink, panel="SL")
+    # the nodes last, so that the path does not
+    # hide them
+    for layer in layers:
+        for node in layer:
+            draw_both(reference_line,
+                      [(node.s, node.l), (node.s + 0.01, node.l)],
+                      0.7, "rgb(90, 40, 170)")

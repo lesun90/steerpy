@@ -14,7 +14,8 @@ const nameOf = card => card.querySelector('h2').firstChild.textContent.trim();
 export class Floating {
   constructor() {
     this.main = null;            // the card that this step is about: bigger, and the first in the row
-    this.kept = {};              // card name -> {small, at: [left, top] or null}: a plot that comes back is where it was
+    this.kept = {};              // card name -> {small, at: [left, top] or null, byPage}: a plot that comes back is where it was.
+                                 // byPage: the step made it small, not the reader
     const side = document.querySelector('.side');
     side.prepend(document.querySelector('.top-view'));
     for (const card of side.querySelectorAll('.card')) this._equip(card);
@@ -27,7 +28,7 @@ export class Floating {
     });
   }
 
-  /** part: as in embed.js. On a phone, the others show only their title. */
+  /** part: as in embed.js. On a phone, the others show only their title, until a step without a main card. */
   setMain(part) {
     this.main = part && (NAMES[part] ?? part);
     $('app').classList.toggle('has-main', Boolean(part));
@@ -37,8 +38,10 @@ export class Floating {
   _size(card) {
     const main = nameOf(card) === this.main;
     card.classList.toggle('main', main);
+    const keep = this.kept[nameOf(card)];
     if (main) this._shrink(card, false);
-    else if (this.main && innerWidth < PHONE_PX) this._shrink(card, true);
+    else if (this.main && innerWidth < PHONE_PX) this._shrink(card, true, keep.byPage || !keep.small);
+    else if (!this.main && keep.byPage) this._shrink(card, false);
   }
 
   /** A word of the post points at these parts: open their cards and give them an edge. */
@@ -55,13 +58,13 @@ export class Floating {
     if (card.classList.contains('floats') || card.classList.contains('track')) return;
     card.classList.add('floats');
     const title = card.querySelector('h2'), name = nameOf(card);
-    const keep = this.kept[name] ??= { small: false, at: null };
+    const keep = this.kept[name] ??= { small: false, byPage: false, at: null };
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'shrink' });
     button.addEventListener('click', () => this._shrink(card, !keep.small));
     title.append(button);
     title.tabIndex = 0;
     title.title = 'Drag to move, double-click to put back';
-    this._shrink(card, keep.small);
+    this._shrink(card, keep.small, keep.byPage);
     this._size(card);
     if (keep.at) this._place(card, ...keep.at);
 
@@ -85,8 +88,8 @@ export class Floating {
     });
   }
 
-  _shrink(card, small) {
-    this.kept[nameOf(card)].small = small;
+  _shrink(card, small, byPage = false) {
+    Object.assign(this.kept[nameOf(card)], { small, byPage });
     card.classList.toggle('small', small);
     const button = card.querySelector('.shrink');
     button.textContent = small ? '+' : '–';

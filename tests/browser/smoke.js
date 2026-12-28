@@ -441,6 +441,37 @@ const flows = {
     assert(turn < 390, 'Turn can be seen next to Add obstacle');
   },
 
+  /** On a phone, a step with a main card makes the others small. The next step without one shows them again, but not what the reader made small. */
+  async cardsOnAPhone(reader) {
+    const { page } = reader;
+    await reader.without3D();
+    await page.setViewport({ width: 390, height: 844 });
+    await page.goto(reader.url.replace('index.html', 'robots.txt'));
+    await page.evaluate(url => {
+      window.told = [];
+      window.addEventListener('message', event => window.told.push(event.data));
+      const frame = Object.assign(document.createElement('iframe'), { src: url + '?lesson=part-4a&embed&look=bench' });
+      frame.style.cssText = 'position: fixed; inset: 0 0 auto; width: 100%; height: 354px; border: 0';
+      document.body.append(frame);
+      window.send = message => frame.contentWindow.postMessage({ to: 'steerpy', ...message }, '*');
+    }, reader.url);
+    await reader.until(() => window.told.some(({ event }) => event === 'ready'), 60000);
+    const frame = page.frames().find(frame => frame.url().includes('embed'));
+    const show = main => page.evaluate(main => window.send({ action: 'show', parts: ['top', 'SL'], main }), main);
+    const isSmall = small => frame.waitForFunction(small => document.querySelector('[data-panel=SL]')?.classList.contains('small') === small, { timeout: 20000 }, small);
+    await show('top');
+    await page.evaluate(() => window.send({ action: 'run', run: 1 }));
+    await isSmall(true);
+    await show(undefined);
+    await isSmall(false);
+    const bottom = await frame.$eval('[data-panel=SL]', card => card.getBoundingClientRect().bottom);
+    assert(bottom <= 354, `the SL card ends at ${bottom} of 354 px`);
+    await frame.$eval('[data-panel=SL] .shrink', button => button.click());
+    await show('top');
+    await show(undefined);
+    await isSmall(true);
+  },
+
   /** A lesson in a frame of another page, which starts its runs. */
   async embed(reader) {
     const { page } = reader;

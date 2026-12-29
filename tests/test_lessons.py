@@ -275,7 +275,7 @@ class LessonTest(unittest.TestCase):
             with self.subTest(number):
                 self.assertIsNone(sim.last_contact)
                 self.assertGreater(stopped, 2, "stands still while someone is in the lane")
-                self.assertLess(sim.car.x, -5, "and goes on once they are across")
+                self.assertGreater(sim.car.x, 45, "and goes on once they are across")
 
     def test_part_4b_suggestions_do_what_they_say(self):
         blind, close = suggestion("part-4b", 0), suggestion("part-4b", 2)

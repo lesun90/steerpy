@@ -10,7 +10,11 @@ KP_SPEED = 0.1
 KI_SPEED = 0.05
 # the pedal follows the plan by time: the
 # speed the plan has SPEED_PREVIEW seconds on
-# from where the car is on it
+# from where the car is on it. Part 1 took the
+# speed at the look-ahead point, some meters
+# on. Where a plan ends in a stop, that speed
+# is already 0 before the car is there, and it
+# would stop those meters too early
 SPEED_PREVIEW = 0.5
 
 # the wheel

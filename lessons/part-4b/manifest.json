@@ -27,5 +27,32 @@
       "value": "\"Sudden crossing\"",
       "effect": "a person steps out when the car is 12 m away. Watch how hard it brakes, and where it stands"
     }
-  ]
+  ],
+  "edits": {
+    "a car close in front": {
+      "file": "world_config.py",
+      "find": "moving_obstacles = scene[\"moving_obstacles\"]\n",
+      "replace": "moving_obstacles = scene[\"moving_obstacles\"]\n# our car, 5 m behind one that drives at 4 m/s\n# all the way around\ncar_init = [6.5, 0, 0, 0, 4]\nmoving_obstacles = [\n    {\"kind\": \"car\", \"loop\": True, \"speed\": 4,\n     \"route\": [\n         (16, 0), (26, 0), (36, 0), (46, 0),\n         (60, 0), (70, 10), (70, 25),\n         (60, 35), (40, 35), (10, 35), (-20, 35),\n         (-30, 25), (-30, 10), (-20, 0), (0, 0)]},\n]\n"
+    },
+    "a car that stands": {
+      "file": "world_config.py",
+      "find": "moving_obstacles = scene[\"moving_obstacles\"]\n",
+      "replace": "moving_obstacles = scene[\"moving_obstacles\"]\n# our car at 10 m/s, and one that stands in the\n# lane, 60 m on\ncar_init = [0, 0, 0, 0, 10]\nmoving_obstacles = [\n    {\"kind\": \"car\", \"start_s\": 1000,\n     \"route\": [(60, 0), (70, 0)]},\n]\n"
+    },
+    "a car that leaves after 8 seconds": {
+      "file": "world_config.py",
+      "find": "moving_obstacles = scene[\"moving_obstacles\"]\n",
+      "replace": "moving_obstacles = scene[\"moving_obstacles\"]\n# our car at 10 m/s, and one that stands in the\n# lane, 50 m on, for 8 seconds, and then drives on\ncar_init = [0, 0, 0, 0, 10]\nmoving_obstacles = [\n    {\"kind\": \"car\", \"start_s\": 8, \"route\": [\n        (50, 0, 4), (60, 0, 5), (70, 10, 5),\n        (70, 25, 5), (60, 35, 5), (10, 35, 5)]},\n]\n"
+    },
+    "a wide road with a car that stands": {
+      "file": "world_config.py",
+      "find": "moving_obstacles = scene[\"moving_obstacles\"]\n",
+      "replace": "moving_obstacles = scene[\"moving_obstacles\"]\n# a road as wide as two lanes, and a car that\n# stands in the right one\ncar_init = [10, 0, 0, 0, 5]\nroad_width = 8\ncrosswalks = []\nmoving_obstacles = [\n    {\"kind\": \"car\", \"start_s\": 1000,\n     \"route\": [(35, -1.5), (45, -1.5)]},\n]\n"
+    },
+    "already at 10 m/s": {
+      "file": "controller.py",
+      "find": "speed_error_sum = 0.0\n# the error one step ago",
+      "replace": "# as much as it takes to hold 10 m/s, since the\n# car is already driving at the start\nspeed_error_sum = 2.67\n# the error one step ago"
+    }
+  }
 }

@@ -2,20 +2,9 @@
 
 # the middle of the road:
 # points (x, y), in meters.
-# The car starts at the first one. Part 4a's
-# road.
+# The car starts at the first one, and drives
+# from left to right. Part 4a's road.
 waypoints = [
-    (60, 35),
-    (50, 35),
-    (40, 35),
-    (30, 35),
-    (20, 35),
-    (10, 35),
-    (0, 35),
-    (-10, 35),
-    (-20, 35),
-    (-30, 25),
-    (-30, 10),
     (-20, 0),
     (-10, 0),
     (0, 0),
@@ -27,6 +16,17 @@ waypoints = [
     (60, 0),
     (70, 10),
     (70, 25),
+    (60, 35),
+    (50, 35),
+    (40, 35),
+    (30, 35),
+    (20, 35),
+    (10, 35),
+    (0, 35),
+    (-10, 35),
+    (-20, 35),
+    (-30, 25),
+    (-30, 10),
 ]
 road_width = 5  # meters: one lane
 loop = True    # back to the first point
@@ -36,8 +36,8 @@ loop = True    # back to the first point
 # length, width, heading_deg), its length
 # across the road
 crosswalks = [
-    (0, 35, 5, 4, 90),
-    (21, 0, 5, 4, 90),
+    (40, 0, 5, 4, 90),
+    (19, 35, 5, 4, 90),
 ]
 
 # things that move: each one a kind ("car" or
@@ -50,60 +50,60 @@ crosswalks = [
 # on the page sets it too
 SCENARIO = "Stop and go"
 
-# a car ahead, around and around the road, 30
-# m ahead at the start. It slows down, stops
-# twice (3 and 4 seconds), and goes again, as
-# in a traffic jam
+# a car ahead, around and around the road,
+# 11.5 m in front at the start. It slows down,
+# stops twice (3 and 4 seconds), and goes
+# again, as in a traffic jam
 STOP_AND_GO = [
     {"kind": "car", "loop": True, "route": [
-        (30, 35, 4), (20, 35, 4), (10, 35, 2),
-        (0, 35, 0.5, 3), (-10, 35, 3),
+        (16, 0, 4), (24, 0, 4),
+        (34, 0, 0.5, 3), (42, 0, 3),
+        (50, 0, 4), (60, 0, 4), (70, 10, 3),
+        (70, 25, 3), (60, 35, 4), (50, 35, 4),
+        (40, 35, 4), (32, 35, 4), (23, 35, 0.5, 4),
+        (15, 35, 3), (7, 35, 4), (-10, 35, 4),
         (-20, 35, 4), (-30, 25, 3), (-30, 10, 3),
-        (-20, 0, 4), (-10, 0, 4), (0, 0, 4),
-        (10, 0, 2), (20, 0, 0.5, 4), (30, 0, 3),
-        (40, 0, 4), (50, 0, 4), (60, 0, 4),
-        (70, 10, 3), (70, 25, 3), (60, 35, 4),
-        (50, 35, 4), (40, 35, 4)]},
+        (-20, 0, 4), (-10, 0, 4), (6, 0, 4)]},
 ]
 
-# two crosswalks: at x = 0 on the top street,
-# and at x = 21 on the bottom one. People
+# two crosswalks: at x = 40 on the bottom
+# street, and at x = 19 on the top one. People
 # cross back and forth at WALK_SPEED m/s, and
 # wait at the curb (6 m from the middle of
 # the road) before they cross again. Those on
-# the top street set off when the car is 26 m
-# away (trigger_m), each after its own wait
-# (start_s)
+# the bottom street set off when the car is
+# 26 m away (trigger_m), each after its own
+# wait (start_s)
 WALK_SPEED = 1.0
 CROSSWALK = [
     {"kind": "pedestrian", "loop": True,
      "trigger_m": 26, "start_s": 2, "route": [
-         (0, 41, WALK_SPEED, 4),
-         (0, 29, WALK_SPEED, 6)]},
+         (40, -6, WALK_SPEED, 4),
+         (40, 6, WALK_SPEED, 6)]},
     {"kind": "pedestrian", "loop": True,
      "trigger_m": 26, "route": [
-         (1.2, 29, WALK_SPEED, 7),
-         (1.2, 41, WALK_SPEED, 3)]},
+         (38.8, 6, WALK_SPEED, 7),
+         (38.8, -6, WALK_SPEED, 3)]},
     {"kind": "pedestrian", "loop": True,
      "trigger_m": 26, "start_s": 5, "route": [
-         (-1, 41, WALK_SPEED * 1.3, 9),
-         (-1, 29, WALK_SPEED * 1.3, 2)]},
+         (41, -6, WALK_SPEED * 1.3, 9),
+         (41, 6, WALK_SPEED * 1.3, 2)]},
     {"kind": "pedestrian", "loop": True,
      "start_s": 20, "route": [
-         (20, -6, WALK_SPEED, 5),
-         (20, 6, WALK_SPEED, 5)]},
+         (20, 41, WALK_SPEED, 5),
+         (20, 29, WALK_SPEED, 5)]},
     {"kind": "pedestrian", "loop": True,
      "start_s": 26, "route": [
-         (21.5, 6, WALK_SPEED * 0.8, 8),
-         (21.5, -6, WALK_SPEED * 0.8, 4)]},
+         (18.5, 29, WALK_SPEED * 0.8, 8),
+         (18.5, 41, WALK_SPEED * 0.8, 4)]},
 ]
 
-# one person steps out across the top street
-# at x = 0, from the curb on the car's left,
+# one person steps out across the bottom street
+# at x = 40, from the curb on the car's left,
 # as soon as the car is 12 m from them
 SUDDEN_CROSSING = [
     {"kind": "pedestrian", "speed": 1.4,
-     "trigger_m": 12, "route": [(0, 29), (0, 42)]},
+     "trigger_m": 12, "route": [(40, 6), (40, -7)]},
 ]
 
 # a city block, with its own road: one way
@@ -111,8 +111,8 @@ SUDDEN_CROSSING = [
 # side streets cross it, six intersections in
 # all, with a crosswalk before each. In two
 # places boxes have fallen onto the right
-# half of the road: the path has to go
-# around them.
+# half of the road: the path has to go around
+# them.
 # A car ahead stops for people on the
 # crosswalks; cars on the side streets stop
 # at their stop line (a route point with a
@@ -133,6 +133,7 @@ CITY_ROAD = [
 CITY_CAR = 4.5   # m/s, the car ahead
 CROSS = 5        # m/s, the side streets' cars
 CITY_STREET = {
+    "car_init": [-42, -30, 0, 0, 4],
     "waypoints": CITY_ROAD,
     "road_width": 8,
     "side_roads": [
@@ -191,8 +192,14 @@ CITY_STREET = {
              (99, 0), (96, 2),
              (68, 2, CROSS, 2), (-52, 2, CROSS, 2),
              (-96, 2), (-99, 0)]},
-        # people crossing
+        # people crossing. The first one steps
+        # out as soon as the car is 13 m away
         {"kind": "pedestrian", "loop": True,
+         "trigger_m": 13, "route": [
+             (-27, -37, 1.4, 9),
+             (-27, -23, 1.4, 9)]},
+        {"kind": "pedestrian", "loop": True,
+         "start_s": 8,
          "route": [(12.3, -37, 1.1, 6),
                    (12.3, -23, 1.1, 5)]},
         {"kind": "pedestrian", "loop": True,
@@ -226,10 +233,17 @@ CITY_STREET = {
     ],
 }
 
+# each scene, and where the car starts in it:
+# a few meters before something happens,
+# already driving: car_init is [x, y,
+# heading_deg, steering_deg, speed]
 SCENARIOS = {
-    "Stop and go": {"moving_obstacles": STOP_AND_GO},
+    "Stop and go": {
+        "car_init": [-0.5, 0, 0, 0, 4],
+        "moving_obstacles": STOP_AND_GO},
     "Crosswalk": {"moving_obstacles": CROSSWALK},
     "Sudden crossing": {
+        "car_init": [16, 0, 0, 0, 5],
         "moving_obstacles": SUDDEN_CROSSING},
     "City street": CITY_STREET,
 }
@@ -237,6 +251,7 @@ SCENARIOS = {
 # crosswalks and obstacles where it has them;
 # else the ones above
 scene = SCENARIOS[SCENARIO]
+car_init = scene.get("car_init")
 waypoints = scene.get("waypoints", waypoints)
 road_width = scene.get("road_width", road_width)
 side_roads = scene.get("side_roads", [])

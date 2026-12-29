@@ -251,9 +251,9 @@ SCENARIOS = {
 # crosswalks and obstacles where it has them;
 # else the ones above
 scene = SCENARIOS[SCENARIO]
-car_init = scene.get("car_init")
 waypoints = scene.get("waypoints", waypoints)
 road_width = scene.get("road_width", road_width)
+car_init = scene.get("car_init")
 side_roads = scene.get("side_roads", [])
 crosswalks = scene.get("crosswalks", crosswalks)
 obstacles = scene.get("obstacles", [])
